@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "QueryForge",
+  "version": "0.1.0",
+  "identifier": "com.queryforge.app",
+  "build": {
+    "beforeDevCommand": "cd ../../frontend && pnpm dev",
+    "beforeBuildCommand": "cd ../../frontend && pnpm build",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../../frontend/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "QueryForge",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Fast, secure database client",
+    "longDescription": "QueryForge is a fast, secure, cross-platform database client for PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis."
+  }
+}

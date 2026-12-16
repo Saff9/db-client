@@ -1,0 +1,22 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# OS / env
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# App data
+*.log
+
+# IDE
+.vscode/
+.idea/
