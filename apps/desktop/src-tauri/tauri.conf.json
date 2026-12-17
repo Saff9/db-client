@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "identifier": "com.queryforge.app",
   "build": {
-    "beforeDevCommand": "cd ../../frontend && pnpm dev",
-    "beforeBuildCommand": "cd ../../frontend && pnpm build",
+    "beforeDevCommand": "npm --prefix ../../frontend run dev",
+    "beforeBuildCommand": "npm --prefix ../../frontend run build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../../frontend/dist"
   },
@@ -30,6 +30,11 @@
     "active": true,
     "targets": "all",
     "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
       "icons/icon.png"
     ],
     "category": "DeveloperTool",

@@ -80,6 +80,8 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState('Ready');
   const [workspaceDir, setWorkspaceDir] = useState('');
   const [tableFilter, setTableFilter] = useState('');
+  const [connSearch, setConnSearch] = useState('');
+  const [resultFilter, setResultFilter] = useState('');
   const [loadingSchema, setLoadingSchema] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [importTable, setImportTable] = useState('');
@@ -103,6 +105,17 @@ export default function App() {
       setConnections(list);
     } catch (e: any) { setStatusMsg(`Error: ${e.message}`); }
   }, []);
+
+  const duplicateConnection = useCallback(async (conn: ConnectionProfile) => {
+    try {
+      const copy = await api.duplicateConnection(conn.id);
+      await loadConnections();
+      setStatusMsg(`Duplicated "${conn.name}"`);
+      setActiveConnId(copy.id);
+    } catch (e: any) {
+      setStatusMsg(`Duplicate failed: ${e.message}`);
+    }
+  }, [loadConnections]);
 
   const loadHistory = useCallback(async () => {
     try { setHistory(await api.history(200)); } catch { /* ignore */ }
@@ -380,7 +393,26 @@ export default function App() {
     finally { setImporting(false); }
   };
 
+  const filteredConnections = connections.filter(c => {
+    const q = connSearch.toLowerCase().trim();
+    if (!q) return true;
+    return [c.name, c.driver, c.database || '', c.host || '', c.filePath || ''].some(v => v.toLowerCase().includes(q));
+  });
   const filteredTables = tables.filter(t => !tableFilter || t.name.toLowerCase().includes(tableFilter.toLowerCase()));
+
+  const visibleResult = useMemo(() => {
+    const res = activeTab?.result;
+    if (!res) return null;
+    const q = resultFilter.trim().toLowerCase();
+    if (!q) return res;
+    const cols = res.columns.length > 0 ? res.columns.map(c => c.name) : Object.keys(res.rows[0] || {});
+    const rows = res.rows.filter(row => cols.some(c => {
+      const v = (row as any)[c];
+      const s = v === null || v === undefined ? 'null' : typeof v === 'string' ? v : JSON.stringify(v);
+      return s.toLowerCase().includes(q);
+    }));
+    return { ...res, rows };
+  }, [activeTab?.result, resultFilter]);
 
   const paletteItems = useMemo(() => {
     const items: { id: string; label: string; meta?: string; action: () => void }[] = [];
@@ -439,12 +471,15 @@ export default function App() {
 
           {sidebarTab === 'db' ? (
             <>
+              <div style={{padding:'8px 14px', borderBottom:'1px solid var(--border-subtle)'}}>
+                <input className="input" placeholder="Filter connections..." value={connSearch} onChange={e => setConnSearch(e.target.value)} style={{height:30}} />
+              </div>
               <div className="sidebar-section" style={{maxHeight: 260, overflowY: 'auto'}}>
                 <div className="conn-list">
-                  {connections.length === 0 && (
-                    <div className="tree-empty" style={{padding:'16px 8px'}}>No connections yet. Create one to get started.</div>
+                  {filteredConnections.length === 0 && (
+                    <div className="tree-empty" style={{padding:'16px 8px'}}>{connections.length === 0 ? 'No connections yet. Create one to get started.' : 'No connections match your filter.'}</div>
                   )}
-                  {connections.map(c => {
+                  {filteredConnections.map(c => {
                     const isActive = c.id === activeConnId;
                     const isConnected = !!sessions[c.id];
                     return (
@@ -457,6 +492,7 @@ export default function App() {
                         <div style={{display:'flex', alignItems:'center', gap:6}}>
                           <span className={`dot ${isConnected ? 'ok' : ''}`} title={isConnected ? 'Connected' : 'Disconnected'}></span>
                           <div className="conn-actions">
+                            <button className="icon-btn" style={{width:24,height:24}} title="Duplicate" onClick={(e) => { e.stopPropagation(); duplicateConnection(c); }}><Copy size={13}/></button>
                             <button className="icon-btn" style={{width:24,height:24}} title="Edit" onClick={(e) => { e.stopPropagation(); openConnectionModal(c); }}><Edit3 size={13}/></button>
                             <button className="icon-btn" style={{width:24,height:24}} title="Delete" onClick={(e) => { e.stopPropagation(); deleteConnection(c); }}><Trash2 size={13}/></button>
                           </div>
@@ -652,7 +688,7 @@ export default function App() {
                       {rightPanel === 'structure' ? <><Table2 size={13}/> Structure</> : <><Rows3 size={13}/> Results</>}
                       {activeTab?.result && rightPanel === 'results' && (
                         <span className="badge" style={{marginLeft:4}}>
-                          {activeTab.result.rows.length} row{activeTab.result.rows.length === 1 ? '' : 's'}
+                          {(visibleResult?.rows.length ?? activeTab.result.rows.length)} row{(visibleResult?.rows.length ?? activeTab.result.rows.length) === 1 ? '' : 's'}
                           {activeTab.result.executionMs != null ? ` · ${activeTab.result.executionMs} ms` : ''}
                           {activeTab.result.truncated ? ' · truncated' : ''}
                         </span>
@@ -661,6 +697,7 @@ export default function App() {
                     <div className="pane-actions">
                       {rightPanel === 'results' && (
                         <>
+                          <input className="input" placeholder="Filter results..." value={resultFilter} onChange={e => setResultFilter(e.target.value)} style={{height:28, width:180}} />
                           <button className="btn ghost sm" disabled={!activeTab?.result} onClick={() => exportResult('csv')} title="Export CSV"><FileSpreadsheet size={13}/> CSV</button>
                           <button className="btn ghost sm" disabled={!activeTab?.result} onClick={() => exportResult('json')} title="Export JSON"><FileJson size={13}/> JSON</button>
                           <button className="btn ghost sm" disabled={!activeTab?.result} onClick={() => exportResult('sql')} title="Export SQL"><FileCode2 size={13}/> SQL</button>
@@ -722,14 +759,14 @@ export default function App() {
                             <thead>
                               <tr>
                                 <th className="row-num">#</th>
-                                {(activeTab.result.columns.length > 0 ? activeTab.result.columns.map(c => c.name) : Object.keys(activeTab.result.rows[0] || {})).map((c) => (
+                                {((visibleResult || activeTab.result).columns.length > 0 ? (visibleResult || activeTab.result).columns.map(c => c.name) : Object.keys((visibleResult || activeTab.result).rows[0] || {})).map((c) => (
                                   <th key={c}>{c}</th>
                                 ))}
                               </tr>
                             </thead>
                             <tbody>
-                              {activeTab.result.rows.map((row, i) => {
-                                const cols = activeTab.result!.columns.length > 0 ? activeTab.result!.columns.map(c => c.name) : Object.keys(activeTab.result!.rows[0] || {});
+                              {(visibleResult || activeTab.result).rows.map((row, i) => {
+                                const cols = (visibleResult || activeTab.result)!.columns.length > 0 ? (visibleResult || activeTab.result)!.columns.map(c => c.name) : Object.keys((visibleResult || activeTab.result)!.rows[0] || {});
                                 return (
                                   <tr key={i}>
                                     <td className="row-num">{i + 1}</td>
@@ -740,6 +777,9 @@ export default function App() {
                                   </tr>
                                 );
                               })}
+                              {(visibleResult || activeTab.result).rows.length === 0 && (
+                                <tr><td colSpan={99} style={{padding:20, color:'var(--text-muted)'}}>No rows match the current filter.</td></tr>
+                              )}
                             </tbody>
                           </table>
                         )

@@ -17,12 +17,24 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export type DriverMeta = {
+  id: string;
+  name: string;
+  defaultPort?: number | null;
+  isSql: boolean;
+  supportsSchemas: boolean;
+  supportsSsl: boolean;
+  queryLanguage: 'sql' | 'json' | 'commands';
+};
+
 export const api = {
   health: () => req<{ok:boolean; name:string; version:string}>('/health'),
   workspace: () => req<{dataDir:string; appVersion:string}>('/workspace'),
+  drivers: () => req<{drivers: DriverMeta[]}>('/drivers'),
   listConnections: () => req<ConnectionProfile[]>('/connections'),
   upsertConnection: (payload: any) => req<ConnectionProfile>('/connections', { method: 'POST', body: JSON.stringify(payload) }),
   updateConnection: (id: string, payload: any) => req<ConnectionProfile>(`/connections/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  duplicateConnection: (id: string) => req<ConnectionProfile>(`/connections/${id}/duplicate`, { method: 'POST' }),
   deleteConnection: (id: string) => req<{ok:boolean}>(`/connections/${id}/delete`, { method: 'POST' }),
   testConnection: (payload: any) => req<TestResult>('/connections/test', { method: 'POST', body: JSON.stringify(payload) }),
   connect: (connectionId: string) => req<SessionInfo>('/connect', { method: 'POST', body: JSON.stringify({ connectionId }) }),
