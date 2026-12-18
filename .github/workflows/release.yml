@@ -129,14 +129,23 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: bundles-*
-          merge-multiple: true
           path: release-assets
 
-      - name: Generate checksums
+      - name: Collect release files
         run: |
-          cd release-assets
-          find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS.txt
+          mkdir -p dist
+          find release-assets -type f \( \
+            -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o \
+            -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o \
+            -name '*.tar.gz' \
+          \) -exec cp {} dist/ \;
+          echo "Collected files:"
+          ls -la dist
+          test "$(ls -A dist)" || (echo "No release files found" && exit 1)
+          cd dist
+          sha256sum * | sort > ../SHA256SUMS.txt
           cd ..
+          echo "Checksums:"
           cat SHA256SUMS.txt
 
       - name: Add signing status to release notes
@@ -172,4 +181,4 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             SHA256SUMS.txt
-            release-assets/*
+            dist/*
