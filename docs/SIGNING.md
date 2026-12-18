@@ -127,8 +127,8 @@ installation. RPM packages can be signed with a GPG key:
 Windows:
 
 ```powershell
-signtool verify /pa /v QueryForge_0.1.0_x64-setup.exe
-Get-AuthenticodeSignature QueryForge_0.1.0_x64-setup.exe | Format-List
+signtool verify /pa /v QueryForge_0.1.1_x64-setup.exe
+Get-AuthenticodeSignature QueryForge_0.1.1_x64-setup.exe | Format-List
 ```
 
 macOS:
