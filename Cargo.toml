@@ -5,8 +5,10 @@ members = [
   "crates/qf-drivers",
   "apps/server",
 ]
-# Desktop (Tauri) is kept as a separate build target under apps/desktop/src-tauri
-# to avoid requiring platform GUI system deps during server builds.
+# Desktop (Tauri) is kept as a separate build target to avoid requiring platform
+# GUI system deps during server builds. It is its own workspace; exclude it here
+# so `cargo metadata` from the root does not claim ownership of it.
+exclude = ["apps/desktop/src-tauri"]
 # Build it with: cd apps/desktop/src-tauri && cargo tauri build
 
 [workspace.package]

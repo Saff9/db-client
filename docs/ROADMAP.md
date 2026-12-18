@@ -16,7 +16,9 @@ Implemented and verified in this repository:
 - Schema/database explorer with table/collection preview and structure view
 - Query history
 - CSV/JSON/SQL export and CSV/JSON import for SQL databases
-- Command palette and keyboard shortcuts
+- Command palette and keyboard shortcuts, plus an in-app shortcuts reference
+- Connection status pill, transient toasts, and searchable query history
+- Sortable/filterable result grid with a JSON view for document-style results
 - Tauri v2 desktop shell configuration
 - Rust tests, SQLite integration tests, CI workflow, smoke test script
 

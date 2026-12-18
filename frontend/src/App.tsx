@@ -5,7 +5,7 @@ import {
   ChevronRight, ChevronDown, Plug, Trash2, RefreshCw, Copy, Download,
   Upload, Moon, Sun, Command, Server, KeyRound, PanelLeft, FileJson,
   FileSpreadsheet, FileCode2, Eye, Edit3, Save, AlertCircle, CheckCircle2,
-  Clock, Rows3, FolderTree, Cable
+  Clock, Rows3, FolderTree, Cable, Keyboard, ArrowUp, ArrowDown, Braces, ArrowUpDown
 } from 'lucide-react';
 import { api, defaultPort, driverColor, driverLabel, formToPayload } from './lib/api';
 import type { ConnectionForm, ConnectionProfile, HistoryEntry, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo } from './lib/types';
@@ -92,28 +92,47 @@ export default function App() {
   const [rightPanel, setRightPanel] = useState<'results' | 'structure'>('results');
   const [tableColumns, setTableColumns] = useState<TableColumn[]>([]);
   const [loadingColumns, setLoadingColumns] = useState(false);
+  const [toasts, setToasts] = useState<{ id: string; message: string; kind: 'info' | 'success' | 'error' }[]>([]);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
+  const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
+  const [resultsView, setResultsView] = useState<'grid' | 'json'>('grid');
 
   const activeConn = connections.find(c => c.id === activeConnId) || null;
   const activeSession = activeConnId ? sessions[activeConnId] : undefined;
   const activeTab = tabs.find(t => t.id === activeTabId) || null;
 
+  const setStatus = useCallback((message: string) => {
+    setStatusMsg(message);
+    if (!message || message === 'Ready' || message === 'Connecting...' || message === 'Connected') return;
+    const kind: 'info' | 'success' | 'error' = /error|failed|cannot|invalid/i.test(message)
+      ? 'error'
+      : /completed|exported|imported|saved|disconnected|deleted|duplicated|copied/i.test(message)
+        ? 'success'
+        : 'info';
+    const id = uid();
+    setToasts(prev => [...prev.slice(-2), { id, message, kind }]);
+    window.setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3600);
+  }, []);
+
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('qf.theme', theme); }, [theme]);
+  useEffect(() => { setSort(null); setResultFilter(''); setResultsView('grid'); }, [activeTabId]);
 
   const loadConnections = useCallback(async () => {
     try {
       const list = await api.listConnections();
       setConnections(list);
-    } catch (e: any) { setStatusMsg(`Error: ${e.message}`); }
+    } catch (e: any) { setStatus(`Error: ${e.message}`); }
   }, []);
 
   const duplicateConnection = useCallback(async (conn: ConnectionProfile) => {
     try {
       const copy = await api.duplicateConnection(conn.id);
       await loadConnections();
-      setStatusMsg(`Duplicated "${conn.name}"`);
+      setStatus(`Duplicated "${conn.name}"`);
       setActiveConnId(copy.id);
     } catch (e: any) {
-      setStatusMsg(`Duplicate failed: ${e.message}`);
+      setStatus(`Duplicate failed: ${e.message}`);
     }
   }, [loadConnections]);
 
@@ -159,17 +178,17 @@ export default function App() {
         setTables([]);
       }
     } catch (e: any) {
-      setStatusMsg(`Schema load error: ${e.message}`);
+      setStatus(`Schema load error: ${e.message}`);
       setSchemas([]); setTables([]);
     } finally { setLoadingSchema(false); }
   }, [ensureSession]);
 
   const selectConnection = useCallback(async (connId: string) => {
     setActiveConnId(connId);
-    setStatusMsg('Connecting...');
+    setStatus('Connecting...');
     try {
       await ensureSession(connId);
-      setStatusMsg('Connected');
+      setStatus('Connected');
       await loadSchemaTree(connId);
       // open a default tab if none for this connection
       setTabs(prev => {
@@ -180,7 +199,7 @@ export default function App() {
         return [...prev, tab];
       });
     } catch (e: any) {
-      setStatusMsg(`Connection failed: ${e.message}`);
+      setStatus(`Connection failed: ${e.message}`);
     }
   }, [ensureSession, loadSchemaTree, connections]);
 
@@ -191,7 +210,7 @@ export default function App() {
       setSessions(prev => { const n = { ...prev }; delete n[connId]; return n; });
     }
     if (activeConnId === connId) { setActiveConnId(null); setSchemas([]); setTables([]); }
-    setStatusMsg('Disconnected');
+    setStatus('Disconnected');
   }, [sessions, activeConnId]);
 
   const openNewTab = useCallback(() => {
@@ -219,16 +238,16 @@ export default function App() {
     const connId = tab.connectionId || activeConnId;
     if (!connId) { updateTab(tab.id, { error: 'Select a connection first.' }); return; }
     updateTab(tab.id, { running: true, error: null });
-    setStatusMsg('Running query...');
+    setStatus('Running query...');
     try {
       const sess = await ensureSession(connId);
       const res = await api.query(sess.sessionId, tab.sql, 1000);
       updateTab(tab.id, { running: false, result: res, error: null });
-      setStatusMsg(`Query completed in ${res.executionMs} ms${res.truncated ? ' (truncated)' : ''}`);
+      setStatus(`Query completed in ${res.executionMs} ms${res.truncated ? ' (truncated)' : ''}`);
       loadHistory();
     } catch (e: any) {
       updateTab(tab.id, { running: false, error: e.message, result: null });
-      setStatusMsg('Query failed');
+      setStatus('Query failed');
       loadHistory();
     }
   }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory]);
@@ -240,7 +259,8 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'enter') { e.preventDefault(); runActiveQuery(); }
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(v => !v); setPaletteQuery(''); }
       if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); openNewTab(); }
-      if (e.key === 'Escape') { setPaletteOpen(false); setShowConnModal(false); }
+      if (e.key === 'Escape') { setPaletteOpen(false); setShowConnModal(false); setShowShortcuts(false); }
+      if (e.key === '?' && !(e.target as HTMLElement)?.closest?.('input, textarea, .monaco-editor')) { e.preventDefault(); setShowShortcuts(v => !v); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -280,7 +300,7 @@ export default function App() {
       else await api.upsertConnection(payload);
       await loadConnections();
       setShowConnModal(false);
-      setStatusMsg('Connection saved');
+      setStatus('Connection saved');
     } catch (e: any) {
       setTestResult({ ok: false, message: e.message });
     } finally { setSavingConn(false); }
@@ -305,8 +325,8 @@ export default function App() {
       if (sessions[conn.id]) await disconnectConn(conn.id);
       await loadConnections();
       if (activeConnId === conn.id) setActiveConnId(null);
-      setStatusMsg('Connection deleted');
-    } catch (e: any) { setStatusMsg(`Delete failed: ${e.message}`); }
+      setStatus('Connection deleted');
+    } catch (e: any) { setStatus(`Delete failed: ${e.message}`); }
   };
 
   const refreshSchema = async () => {
@@ -322,7 +342,7 @@ export default function App() {
       const sess = await ensureSession(activeConnId);
       const t = await api.tables(sess.sessionId, name);
       setTables(t);
-    } catch (e: any) { setStatusMsg(`Failed to load tables: ${e.message}`); }
+    } catch (e: any) { setStatus(`Failed to load tables: ${e.message}`); }
   };
 
   const openTablePreview = async (t: TableInfo) => {
@@ -377,19 +397,19 @@ export default function App() {
       const sess = await ensureSession(connId);
       const res = await api.exportQuery(sess.sessionId, activeTab.sql, format);
       downloadText(res.fileName || `export.${format}`, res.content, format === 'json' ? 'application/json' : 'text/plain');
-      setStatusMsg(`Exported ${format.toUpperCase()}`);
-    } catch (e: any) { setStatusMsg(`Export failed: ${e.message}`); }
+      setStatus(`Exported ${format.toUpperCase()}`);
+    } catch (e: any) { setStatus(`Export failed: ${e.message}`); }
   };
 
   const handleImport = async () => {
-    if (!activeConnId || !importTable.trim() || !importContent.trim()) { setStatusMsg('Import requires table name and content'); return; }
+    if (!activeConnId || !importTable.trim() || !importContent.trim()) { setStatus('Import requires table name and content'); return; }
     setImporting(true);
     try {
       const sess = await ensureSession(activeConnId);
       const r = await api.importData({ sessionId: sess.sessionId, table: importTable.trim(), schema: importSchema || undefined, format: importFormat, content: importContent });
-      setStatusMsg(`Imported ${r.inserted} row(s)`);
+      setStatus(`Imported ${r.inserted} row(s)`);
       setShowImport(false); setImportContent('');
-    } catch (e: any) { setStatusMsg(`Import failed: ${e.message}`); }
+    } catch (e: any) { setStatus(`Import failed: ${e.message}`); }
     finally { setImporting(false); }
   };
 
@@ -399,20 +419,45 @@ export default function App() {
     return [c.name, c.driver, c.database || '', c.host || '', c.filePath || ''].some(v => v.toLowerCase().includes(q));
   });
   const filteredTables = tables.filter(t => !tableFilter || t.name.toLowerCase().includes(tableFilter.toLowerCase()));
+  const filteredHistory = history.filter(h => {
+    const q = historySearch.toLowerCase().trim();
+    return !q || h.sql.toLowerCase().includes(q) || (h.driver || '').toLowerCase().includes(q);
+  });
+
+  const toggleSort = (column: string) => {
+    setSort(prev => prev?.column === column
+      ? (prev.dir === 'asc' ? { column, dir: 'desc' } : null)
+      : { column, dir: 'asc' });
+  };
 
   const visibleResult = useMemo(() => {
     const res = activeTab?.result;
     if (!res) return null;
+    let rows = res.rows;
+    if (sort) {
+      const dir = sort.dir === 'asc' ? 1 : -1;
+      rows = [...rows].sort((a, b) => {
+        const av = (a as any)[sort.column];
+        const bv = (b as any)[sort.column];
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+        return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
+      });
+    }
     const q = resultFilter.trim().toLowerCase();
-    if (!q) return res;
-    const cols = res.columns.length > 0 ? res.columns.map(c => c.name) : Object.keys(res.rows[0] || {});
-    const rows = res.rows.filter(row => cols.some(c => {
+    if (!q) return { ...res, rows };
+    const cols = res.columns.length > 0 ? res.columns.map(c => c.name) : Object.keys(rows[0] || {});
+    const filtered = rows.filter(row => cols.some(c => {
       const v = (row as any)[c];
-      const s = v === null || v === undefined ? 'null' : typeof v === 'string' ? v : JSON.stringify(v);
-      return s.toLowerCase().includes(q);
+      const text = v === null || v === undefined ? 'null' : typeof v === 'string' ? v : JSON.stringify(v);
+      return text.toLowerCase().includes(q);
     }));
-    return { ...res, rows };
-  }, [activeTab?.result, resultFilter]);
+    return { ...res, rows: filtered };
+  }, [activeTab?.result, resultFilter, sort]);
+
+  const showJsonView = rightPanel === 'results' && resultsView === 'json' && !!activeTab?.result && !activeTab?.error;
 
   const paletteItems = useMemo(() => {
     const items: { id: string; label: string; meta?: string; action: () => void }[] = [];
@@ -422,6 +467,7 @@ export default function App() {
     items.push({ id: 'refresh-schema', label: 'Refresh Schema', meta: 'Explorer', action: refreshSchema });
     items.push({ id: 'toggle-theme', label: 'Toggle Theme', meta: theme === 'dark' ? 'Switch to light' : 'Switch to dark', action: () => setTheme(t => t === 'dark' ? 'light' : 'dark') });
     items.push({ id: 'history', label: 'Show Query History', meta: 'Sidebar', action: () => setSidebarTab('history') });
+    items.push({ id: 'shortcuts', label: 'Keyboard Shortcuts', meta: 'Help', action: () => setShowShortcuts(true) });
     for (const c of connections) {
       items.push({ id: `conn-${c.id}`, label: `Connect: ${c.name}`, meta: driverLabel(c.driver), action: () => selectConnection(c.id) });
     }
@@ -446,8 +492,18 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-right">
+          {activeConn && activeSession && (
+            <button className="conn-pill connected" onClick={() => disconnectConn(activeConn.id)} title={`Connected to ${activeConn.name} · click to disconnect`}>
+              <span className="dot ok" style={{ background: driverColor(activeConn.driver) }} />
+              <span className="truncate">{activeConn.name}</span>
+              <span className="faint">· {driverLabel(activeConn.driver)}</span>
+            </button>
+          )}
           <button className="btn ghost sm" onClick={() => { setPaletteOpen(true); setPaletteQuery(''); }} title="Command palette (Ctrl/⌘+K)">
             <Command size={14} /> <span className="muted">Command</span> <span className="kbd">⌘K</span>
+          </button>
+          <button className="icon-btn" onClick={() => setShowShortcuts(true)} title="Keyboard shortcuts (?)">
+            <Keyboard size={16} />
           </button>
           <button className="icon-btn" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} title="Toggle theme">
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
@@ -557,10 +613,15 @@ export default function App() {
               </div>
             </>
           ) : (
+            <>
+            <div className="history-tools">
+              <input className="input" placeholder="Search history..." value={historySearch} onChange={e => setHistorySearch(e.target.value)} style={{height:30}} />
+            </div>
             <div className="sidebar-section grow" style={{padding:0}}>
               {history.length === 0 && <div className="tree-empty" style={{padding:16}}>No query history yet.</div>}
+              {history.length > 0 && filteredHistory.length === 0 && <div className="tree-empty" style={{padding:16}}>No history matches your search.</div>}
               <div className="history-list">
-                {history.map(h => (
+                {filteredHistory.map(h => (
                   <div key={h.id} className="history-item" onClick={() => {
                     if (activeTab) updateTab(activeTab.id, { sql: h.sql });
                     else openNewTab();
@@ -579,6 +640,7 @@ export default function App() {
                 ))}
               </div>
             </div>
+            </>
           )}
         </aside>
 
@@ -591,10 +653,15 @@ export default function App() {
                 </div>
                 <h1>Welcome to <span className="grad">QueryForge</span></h1>
                 <p className="lead">A fast, secure, and beautiful database workspace. Connect to your databases, explore schemas, run queries, and manage data — all in one place.</p>
-                <div className="welcome-actions">
-                  <button className="btn primary" onClick={() => openConnectionModal()}><Plus size={15}/> New Connection</button>
-                  <button className="btn" onClick={() => { setPaletteOpen(true); setPaletteQuery(''); }}><Command size={15}/> Command Palette</button>
-                </div>
+                 <div className="welcome-actions">
+                   <button className="btn primary" onClick={() => openConnectionModal()}><Plus size={15}/> New Connection</button>
+                   <button className="btn" onClick={() => { setPaletteOpen(true); setPaletteQuery(''); }}><Command size={15}/> Command Palette</button>
+                 </div>
+                 <div className="quick-steps">
+                   <span className="step"><b>1</b> Create a connection</span>
+                   <span className="step"><b>2</b> Explore the schema</span>
+                   <span className="step"><b>3</b> Run a query</span>
+                 </div>
                 <div className="feature-grid">
                   <div className="feature">
                     <div className="f-icon"><ZapIcon /></div>
@@ -645,7 +712,7 @@ export default function App() {
                           <button className={rightPanel === 'structure' ? 'active' : ''} onClick={() => { setRightPanel('structure'); if (activeTab.tableRef) loadTableStructure(activeTab.tableRef.table, activeTab.tableRef.schema); }}>Structure</button>
                         </div>
                       )}
-                      <button className="btn ghost sm" onClick={() => { if (activeTab) navigator.clipboard.writeText(activeTab.sql); setStatusMsg('SQL copied'); }}><Copy size={13}/> Copy</button>
+                      <button className="btn ghost sm" onClick={() => { if (activeTab) navigator.clipboard.writeText(activeTab.sql); setStatus('SQL copied'); }}><Copy size={13}/> Copy</button>
                       <button className="btn primary sm" onClick={runActiveQuery} disabled={activeTab?.running || !activeTab}>
                         <Play size={13}/> {activeTab?.running ? 'Running...' : 'Run'} <span className="kbd" style={{marginLeft:4}}>⌘↵</span>
                       </button>
@@ -697,6 +764,10 @@ export default function App() {
                     <div className="pane-actions">
                       {rightPanel === 'results' && (
                         <>
+                          <div className="seg" style={{marginRight:2}}>
+                            <button className={resultsView === 'grid' ? 'active' : ''} onClick={() => setResultsView('grid')} title="Grid view"><Table2 size={12}/> Grid</button>
+                            <button className={resultsView === 'json' ? 'active' : ''} onClick={() => setResultsView('json')} title="JSON view"><Braces size={12}/> JSON</button>
+                          </div>
                           <input className="input" placeholder="Filter results..." value={resultFilter} onChange={e => setResultFilter(e.target.value)} style={{height:28, width:180}} />
                           <button className="btn ghost sm" disabled={!activeTab?.result} onClick={() => exportResult('csv')} title="Export CSV"><FileSpreadsheet size={13}/> CSV</button>
                           <button className="btn ghost sm" disabled={!activeTab?.result} onClick={() => exportResult('json')} title="Export JSON"><FileJson size={13}/> JSON</button>
@@ -731,19 +802,20 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="results-wrap">
-                      {activeTab?.error && (
+                      {showJsonView && <pre className="json-view">{JSON.stringify(visibleResult?.rows ?? [], null, 2)}</pre>}
+                      {!showJsonView && activeTab?.error && (
                         <div style={{padding:16}}>
                           <div className="notice error"><div style={{display:'flex', gap:10, alignItems:'flex-start'}}><AlertCircle size={16} style={{flexShrink:0, marginTop:1}}/><div><div style={{fontWeight:600, marginBottom:4}}>Query error</div><div style={{whiteSpace:'pre-wrap', fontFamily:'var(--mono)', fontSize:11}}>{activeTab.error}</div></div></div></div>
                         </div>
                       )}
-                      {!activeTab?.error && !activeTab?.result && (
+                      {!showJsonView && !activeTab?.error && !activeTab?.result && (
                         <div className="empty-state" style={{minHeight:180}}>
                           <div className="icon-wrap"><Play size={20}/></div>
                           <h3>Ready to run</h3>
                           <p>Write a query and press <span className="kbd">Ctrl</span> + <span className="kbd">Enter</span> to execute. Results will appear here.</p>
                         </div>
                       )}
-                      {!activeTab?.error && activeTab?.result && (
+                      {!showJsonView && !activeTab?.error && activeTab?.result && (
                         activeTab.result.rows.length === 0 && (!activeTab.result.columns || activeTab.result.columns.length === 0) ? (
                           <div style={{padding:16}}>
                             <div className="notice success">
@@ -760,7 +832,12 @@ export default function App() {
                               <tr>
                                 <th className="row-num">#</th>
                                 {((visibleResult || activeTab.result).columns.length > 0 ? (visibleResult || activeTab.result).columns.map(c => c.name) : Object.keys((visibleResult || activeTab.result).rows[0] || {})).map((c) => (
-                                  <th key={c}>{c}</th>
+                                  <th key={c} className="sortable" onClick={() => toggleSort(c)} title={`Sort by ${c}`}>
+                                    <span>{c}</span>
+                                    {sort?.column === c
+                                      ? (sort.dir === 'asc' ? <ArrowUp size={11}/> : <ArrowDown size={11}/>)
+                                      : <ArrowUpDown size={11} className="sort-hint" />}
+                                  </th>
                                 ))}
                               </tr>
                             </thead>
@@ -954,6 +1031,46 @@ export default function App() {
                 <button className="btn ghost" onClick={() => setShowImport(false)}>Cancel</button>
                 <button className="btn primary" onClick={handleImport} disabled={importing}><Upload size={14}/> {importing ? 'Importing...' : 'Import'}</button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toasts */}
+      <div className="toast-stack">
+        {toasts.map(t => (
+          <div key={t.id} className={`toast ${t.kind}`} onClick={() => setToasts(prev => prev.filter(x => x.id !== t.id))}>
+            {t.kind === 'error' ? <AlertCircle size={15}/> : t.kind === 'success' ? <CheckCircle2 size={15}/> : <Terminal size={15}/>}
+            <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Keyboard Shortcuts */}
+      {showShortcuts && (
+        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowShortcuts(false); }}>
+          <div className="modal shortcuts-modal">
+            <div className="modal-header">
+              <div>
+                <h2>Keyboard shortcuts</h2>
+                <p>Move faster without leaving the keyboard.</p>
+              </div>
+              <button className="icon-btn" onClick={() => setShowShortcuts(false)}><X size={18}/></button>
+            </div>
+            <div className="modal-body">
+              {[
+                ['Run query', 'Ctrl / ⌘ + Enter'],
+                ['New query tab', 'Ctrl / ⌘ + N'],
+                ['Command palette', 'Ctrl / ⌘ + K'],
+                ['Show shortcuts', '?'],
+                ['Close dialog', 'Esc'],
+                ['Sort results column', 'Click column header'],
+              ].map(([label, keys]) => (
+                <div key={label} className="shortcut-row">
+                  <span>{label}</span>
+                  <span className="kbd">{keys}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

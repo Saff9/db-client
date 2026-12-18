@@ -97,16 +97,20 @@ Then run `qf-server` and set `QF_STATIC_DIR` if needed; it serves `frontend/dist
 The Tauri shell is scaffolded in `apps/desktop/src-tauri`.
 
 ```bash
-# install tauri cli (once)
-cargo install tauri-cli --version "^2.0.0" --locked
+# install deps once (includes the prebuilt Tauri CLI)
+cd frontend && npm install && cd ..
 
 # dev (runs frontend dev server)
 cd apps/desktop/src-tauri
-cargo tauri dev
+npm --prefix ../../../frontend exec -- tauri dev
 
 # build
-cargo tauri build
+npm --prefix ../../../frontend exec -- tauri build
 ```
+
+`apps/desktop/src-tauri` is an independent Cargo workspace, so Cargo commands run
+from that directory no longer conflict with the root workspace. You can still use
+`cargo tauri dev/build` if you prefer installing `tauri-cli` with Cargo.
 
 > Note: Packaging requires platform toolchains (Xcode on macOS, WebView2/MSVC on Windows, webkit2gtk on Linux). In CI, build per-platform.
 
