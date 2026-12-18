@@ -21,11 +21,12 @@ Download the file for your platform from the **Assets** section below. Verify it
 - Dark-first UI with light theme, command palette, and keyboard shortcuts
 - Sortable/filterable results and a JSON result view
 
-## Important: unsigned MVP installers
+## Signing
 
-These builds are **not code-signed or notarized** yet. Your operating system may show a warning during the first launch or installation. Only install if you trust this repository and its source code.
-
-Signed installers, macOS notarization, and Windows code signing are tracked in [Phase 5 of the roadmap](../docs/ROADMAP.md).
+The exact signing status of this release is listed below. Unsigned builds can
+trigger operating-system warnings; only install if you trust this repository and
+its source code. The release workflow signs automatically when certificates are
+configured in GitHub Actions secrets, as documented in [docs/SIGNING.md](../docs/SIGNING.md).
 
 ## Known limitations
 
@@ -37,4 +38,5 @@ The desktop app currently bundles the web frontend. The Rust `qf-server` connect
 - Setup and usage: [README.md](../README.md)
 - Architecture: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)
 - Security notes: [docs/SECURITY.md](../docs/SECURITY.md)
+- Signing setup: [docs/SIGNING.md](../docs/SIGNING.md)
 - Roadmap: [docs/ROADMAP.md](../docs/ROADMAP.md)

@@ -30,7 +30,7 @@ These areas have foundations but are not production-complete yet:
 |---|---|---|
 | SSH tunneling | Fields modeled in connection profile and request payloads | Full tunnel lifecycle, host-key verification, key/passphrase support, and per-connection routing |
 | TLS configuration | Basic SSL boolean and URL mode handling | CA/cert/key UI, mutual TLS, verification controls, per-driver behavior |
-| Desktop packaging | Tauri shell and bundle config exist | Bundle/sidecar the Rust server, generated icons, signing/notarization, platform release pipeline |
+| Desktop packaging | Tauri shell, bundle config, and automated release pipeline exist | Bundle/sidecar the Rust server, generated icons, and supply signing certificates to activate the configured signing/notarization steps |
 | Table editing | Query-driven insert/update/delete through editor and import | Visual row editor with safe prepared-statement commits and dirty-cell validation |
 | Autocomplete | Monaco baseline language support | Live schema-aware completions from backend metadata |
 | Large results | Result limits and pagination on preview | Streaming rows, cancellation, and virtualized grid rendering |
@@ -90,11 +90,12 @@ Planned drivers, added by implementing `DatabaseDriver` and registering them in 
 
 ### Phase 5 — Distribution
 
+- GitHub Release workflow for Windows, macOS, and Linux installers (done)
+- Signing/notarization steps wired into the release workflow; activated by the certificates documented in `docs/SIGNING.md`
 - macOS Apple Silicon and Intel DMG builds with signing and notarization
 - Windows MSI/EXE installers with code signing
 - Linux AppImage, DEB, and RPM packages
-- Reproducible release builds in platform-specific CI jobs
-- Auto-update support with signed artifacts
+- Auto-update support with signed updater artifacts
 - Bundle the local Rust server with the Tauri desktop app as a managed sidecar
 
 ## Explicit non-goals for MVP
@@ -104,7 +105,7 @@ The following were deliberately left out of the first working release:
 - Mock database connections or fake query results
 - Exposing stored database credentials to browser JavaScript
 - Full visual editing with implicit writes
-- Unsigned installers presented as production-ready releases
+- Presenting unsigned installers as production-ready without disclosure
 - Unbounded query results that can exhaust memory
 - Placeholder buttons without real backend behavior
 
@@ -113,3 +114,4 @@ The following were deliberately left out of the first working release:
 - `README.md` — setup, architecture overview, supported databases
 - `docs/ARCHITECTURE.md` — component design and data flow
 - `docs/SECURITY.md` — credential handling and hardening recommendations
+- `docs/SIGNING.md` — code signing and notarization setup

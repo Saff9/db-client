@@ -16,7 +16,10 @@ Pick the file for your OS:
 - **macOS:** `.dmg` or `.app.tar.gz`
 - **Linux:** `.deb`, `.rpm`, or `.AppImage`
 
-These first releases are unsigned, so your OS may show a warning on first launch. See the release notes for details and checksums.
+Release assets are unsigned until signing secrets are configured. New tags are
+signed automatically once the certificates are added in GitHub Actions secrets;
+see [docs/SIGNING.md](docs/SIGNING.md) for the exact setup. Check release notes
+and `SHA256SUMS.txt` before installing.
 
 ## Highlights
 
@@ -182,7 +185,7 @@ Highlights:
 - Visual table/document/key editors with safe commits
 - OS keychain integration and stronger audit controls
 - Encrypted workspaces, team sharing, and role-based access
-- More database drivers and signed cross-platform installers
+- More database drivers, plus signed cross-platform installers once certificates are configured
 
 ## License
 
@@ -198,4 +201,4 @@ MIT (see LICENSE).
 
 ## Project status note
 
-This repository is a serious, working MVP foundation with real DB drivers, encrypted secret storage, a production API server, a polished UI, tests, docs, and packaging setup. It is not yet a final commercial release; features explicitly listed as roadmap (SSH tunnels end-to-end, live-schema-aware autocomplete, virtualized streaming grids, keychain master key, signed installers) are intentionally documented as next steps rather than faked.
+This repository is a serious, working MVP foundation with real DB drivers, encrypted secret storage, a production API server, a polished UI, tests, docs, and packaging setup. It is not yet a final commercial release; features explicitly listed as roadmap (SSH tunnels end-to-end, live-schema-aware autocomplete, virtualized streaming grids, keychain master key) are intentionally documented as next steps rather than faked. Signing and notarization automation is wired into the release workflow and activates when the certificates in [`docs/SIGNING.md`](docs/SIGNING.md) are provided.

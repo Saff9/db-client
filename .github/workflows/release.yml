@@ -12,6 +12,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Signing secrets are optional. If they are not configured the build stays unsigned.
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      TAURI_SIGNING_RPM_KEY: ${{ secrets.TAURI_SIGNING_RPM_KEY }}
+      TAURI_SIGNING_RPM_KEY_PASSPHRASE: ${{ secrets.TAURI_SIGNING_RPM_KEY_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +58,34 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Import Windows code-signing certificate
+        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != '' && env.WINDOWS_CERTIFICATE_PASSWORD != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'queryforge-signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx -Force
+          # Tauri picks this platform config up only on Windows runners.
+          @{
+            bundle = @{
+              windows = @{
+                certificateThumbprint = $cert.Thumbprint
+                digestAlgorithm = "sha256"
+                timestampUrl = "http://timestamp.digicert.com"
+              }
+            }
+          } | ConvertTo-Json -Depth 10 | Set-Content -Path apps/desktop/src-tauri/tauri.windows.conf.json
+
+      - name: Write App Store Connect API key (macOS)
+        if: runner.os == 'macOS' && env.APPLE_API_KEY != '' && env.APPLE_API_KEY_P8 != ''
+        run: |
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$KEY_PATH"
+          echo "APPLE_API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
       - name: Build desktop bundles
         working-directory: apps/desktop/src-tauri
         run: npm --prefix ../../../frontend exec -- tauri build
@@ -70,6 +113,10 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      TAURI_SIGNING_RPM_KEY: ${{ secrets.TAURI_SIGNING_RPM_KEY }}
     permissions:
       contents: write
     concurrency:
@@ -91,6 +138,30 @@ jobs:
           find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS.txt
           cd ..
           cat SHA256SUMS.txt
+
+      - name: Add signing status to release notes
+        run: |
+          {
+            echo ""
+            echo "## Signing status"
+            if [ -n "$WINDOWS_CERTIFICATE" ] || grep -q 'signCommand' apps/desktop/src-tauri/tauri.windows.conf.json 2>/dev/null; then
+              echo "- Windows: signed with the configured code-signing certificate."
+            else
+              echo "- Windows: unsigned. Windows may show a SmartScreen warning."
+            fi
+            if [ -n "$APPLE_CERTIFICATE" ]; then
+              echo "- macOS: signed and notarized if notarization credentials were also configured."
+            else
+              echo "- macOS: unsigned. macOS Gatekeeper may block first launch."
+            fi
+            if [ -n "$TAURI_SIGNING_RPM_KEY" ]; then
+              echo "- Linux: RPM packages signed with the configured GPG key."
+            else
+              echo "- Linux: standard unsigned packages."
+            fi
+            echo ""
+            echo "See [docs/SIGNING.md](../docs/SIGNING.md) to enable signed builds."
+          } >> .github/RELEASE_BODY.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
