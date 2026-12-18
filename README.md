@@ -112,6 +112,11 @@ npm --prefix ../../../frontend exec -- tauri build
 from that directory no longer conflict with the root workspace. You can still use
 `cargo tauri dev/build` if you prefer installing `tauri-cli` with Cargo.
 
+Path note: Tauri runs the `beforeDevCommand`/`beforeBuildCommand` hooks from
+`apps/desktop`, so they use `../../frontend`. `frontendDist` is resolved from
+`src-tauri`, so it uses `../../../frontend/dist`. The outer `tauri` command above
+is launched from `src-tauri`, hence its `../../../frontend` npm prefix.
+
 > Note: Packaging requires platform toolchains (Xcode on macOS, WebView2/MSVC on Windows, webkit2gtk on Linux). In CI, build per-platform.
 
 ## MongoDB query format (MVP)
