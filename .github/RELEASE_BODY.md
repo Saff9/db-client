@@ -1,0 +1,40 @@
+# QueryForge desktop release
+
+First downloadable desktop build of QueryForge. Installers are generated automatically from this tag for Windows, macOS, and Linux.
+
+## Downloads
+
+| Platform | Recommended | Alternative |
+|---|---|---|
+| Windows | `.msi` installer | `.exe` NSIS installer |
+| macOS | `.dmg` | `.app.tar.gz` |
+| Linux | `.deb` (Debian/Ubuntu) | `.AppImage`, `.rpm` |
+
+Download the file for your platform from the **Assets** section below. Verify it with `SHA256SUMS.txt` if you want to check integrity.
+
+## What is included
+
+- PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis drivers
+- Encrypted local credential storage (AES-256-GCM)
+- Schema explorer, SQL/NoSQL editor, query history, and results grid
+- CSV / JSON / SQL export and CSV / JSON import for SQL databases
+- Dark-first UI with light theme, command palette, and keyboard shortcuts
+- Sortable/filterable results and a JSON result view
+
+## Important: unsigned MVP installers
+
+These builds are **not code-signed or notarized** yet. Your operating system may show a warning during the first launch or installation. Only install if you trust this repository and its source code.
+
+Signed installers, macOS notarization, and Windows code signing are tracked in [Phase 5 of the roadmap](../docs/ROADMAP.md).
+
+## Known limitations
+
+The desktop app currently bundles the web frontend. The Rust `qf-server` connection engine must be run separately for local development; bundling it as a managed sidecar is planned for Phase 5. Remaining items are listed in [docs/ROADMAP.md](../docs/ROADMAP.md).
+
+## Source and docs
+
+- Repository: https://github.com/Saff9/db-client
+- Setup and usage: [README.md](../README.md)
+- Architecture: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)
+- Security notes: [docs/SECURITY.md](../docs/SECURITY.md)
+- Roadmap: [docs/ROADMAP.md](../docs/ROADMAP.md)

@@ -4,6 +4,20 @@
 
 > Status: MVP foundation (working core + real connections + production-minded architecture). Built for local-first use, with a web preview mode and a Tauri desktop shell.
 
+## Install
+
+Download the latest ready-to-install desktop build from the GitHub Releases page:
+
+**https://github.com/Saff9/db-client/releases/latest**
+
+Pick the file for your OS:
+
+- **Windows:** `.msi` or `.exe`
+- **macOS:** `.dmg` or `.app.tar.gz`
+- **Linux:** `.deb`, `.rpm`, or `.AppImage`
+
+These first releases are unsigned, so your OS may show a warning on first launch. See the release notes for details and checksums.
+
 ## Highlights
 
 - **Real database connections** (no mock data) via async Rust drivers
