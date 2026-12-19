@@ -30,6 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Initialize signing status
+        shell: bash
+        run: |
+          if [ -f apps/desktop/src-tauri/tauri.windows.conf.json ] && grep -q 'signCommand' apps/desktop/src-tauri/tauri.windows.conf.json; then
+            echo "signed" > signing-status.txt
+          else
+            echo "unsigned" > signing-status.txt
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -63,20 +72,100 @@ jobs:
         shell: pwsh
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'queryforge-signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
-          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
-          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
-          Remove-Item $pfx -Force
-          # Tauri picks this platform config up only on Windows runners.
-          @{
-            bundle = @{
-              windows = @{
-                certificateThumbprint = $cert.Thumbprint
-                digestAlgorithm = "sha256"
-                timestampUrl = "http://timestamp.digicert.com"
+          $config = 'apps/desktop/src-tauri/tauri.windows.conf.json'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            Remove-Item $pfx -Force
+            # Tauri picks this platform config up only on Windows runners.
+            @{
+              bundle = @{
+                windows = @{
+                  certificateThumbprint = $cert.Thumbprint
+                  digestAlgorithm = "sha256"
+                  timestampUrl = "http://timestamp.digicert.com"
+                }
               }
-            }
-          } | ConvertTo-Json -Depth 10 | Set-Content -Path apps/desktop/src-tauri/tauri.windows.conf.json
+            } | ConvertTo-Json -Depth 10 | Set-Content -Path $config
+            Set-Content -Path signing-status.txt -Value 'signed'
+          } catch {
+            Write-Host "::warning::Windows certificate could not be imported; building unsigned. $($_.Exception.Message)"
+            Add-Content -Path $env:GITHUB_ENV -Value 'WINDOWS_CERTIFICATE='
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+            if (Test-Path $config -PathType Leaf) { Remove-Item $config -Force }
+            Set-Content -Path signing-status.txt -Value 'unsigned'
+          }
+
+      - name: Validate Apple signing inputs (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          clear_env() { echo "$1=" >> "$GITHUB_ENV"; }
+          valid=0
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            cert="$RUNNER_TEMP/qf-signing.p12"
+            printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$cert" 2>/dev/null || true
+            if [ -s "$cert" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ]; then
+              keychain="$RUNNER_TEMP/qf-validate.keychain-db"
+              security create-keychain -p qf "$keychain" >/dev/null 2>&1 || true
+              security unlock-keychain -p qf "$keychain" >/dev/null 2>&1 || true
+              if security import "$cert" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null 2>&1; then
+                if [ -z "$APPLE_SIGNING_IDENTITY" ] || security find-identity -v -p codesigning "$keychain" | grep -Fq "$APPLE_SIGNING_IDENTITY"; then
+                  valid=1
+                else
+                  echo "::warning::APPLE_SIGNING_IDENTITY does not match the certificate; ignoring it."
+                  clear_env APPLE_SIGNING_IDENTITY
+                  valid=1
+                fi
+              fi
+              security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            fi
+            if [ "$valid" -ne 1 ]; then
+              echo "::warning::APPLE_CERTIFICATE could not be imported; building unsigned."
+              clear_env APPLE_CERTIFICATE
+              clear_env APPLE_CERTIFICATE_PASSWORD
+              clear_env APPLE_SIGNING_IDENTITY
+            fi
+          else
+            clear_env APPLE_SIGNING_IDENTITY
+          fi
+
+          if [ "$valid" -eq 1 ]; then
+            echo "signed" > signing-status.txt
+          else
+            echo "unsigned" > signing-status.txt
+          fi
+
+          if [ -n "$APPLE_ID" ] && { [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; }; then
+            echo "::warning::Incomplete Apple ID notarization credentials; ignoring them."
+            clear_env APPLE_ID
+            clear_env APPLE_PASSWORD
+            clear_env APPLE_TEAM_ID
+          fi
+          if { [ -n "$APPLE_API_KEY" ] || [ -n "$APPLE_API_ISSUER" ] || [ -n "$APPLE_API_KEY_P8" ]; } && \
+             { [ -z "$APPLE_API_KEY" ] || [ -z "$APPLE_API_ISSUER" ] || [ -z "$APPLE_API_KEY_P8" ]; }; then
+            echo "::warning::Incomplete App Store Connect API credentials; ignoring them."
+            clear_env APPLE_API_KEY
+            clear_env APPLE_API_ISSUER
+            clear_env APPLE_API_KEY_P8
+          fi
+
+      - name: Validate RPM signing key (Linux)
+        if: runner.os == 'Linux' && env.TAURI_SIGNING_RPM_KEY != ''
+        shell: bash
+        run: |
+          clear_env() { echo "$1=" >> "$GITHUB_ENV"; }
+          key="$RUNNER_TEMP/qf-rpm-key.asc"
+          printf '%s' "$TAURI_SIGNING_RPM_KEY" > "$key"
+          if grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$key" && gpg --batch --show-keys --with-colons "$key" >/dev/null 2>&1; then
+            echo "signed" > signing-status.txt
+          else
+            echo "::warning::TAURI_SIGNING_RPM_KEY is not an ASCII-armored private key; building unsigned."
+            clear_env TAURI_SIGNING_RPM_KEY
+            clear_env TAURI_SIGNING_RPM_KEY_PASSPHRASE
+            echo "unsigned" > signing-status.txt
+          fi
 
       - name: Write App Store Connect API key (macOS)
         if: runner.os == 'macOS' && env.APPLE_API_KEY != '' && env.APPLE_API_KEY_P8 != ''
@@ -109,14 +198,12 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/deb/*.deb
             apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
             apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
+            signing-status.txt
 
   publish:
     needs: build
+    if: always() && needs.build.result != 'cancelled'
     runs-on: ubuntu-latest
-    env:
-      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      TAURI_SIGNING_RPM_KEY: ${{ secrets.TAURI_SIGNING_RPM_KEY }}
     permissions:
       contents: write
     concurrency:
@@ -150,26 +237,20 @@ jobs:
 
       - name: Add signing status to release notes
         run: |
+          status() {
+            find release-assets -path "*bundles-$1-latest/signing-status.txt" -exec cat {} \; 2>/dev/null | head -1
+          }
+          WINDOWS_STATUS=$(status windows)
+          MACOS_STATUS=$(status macos)
+          LINUX_STATUS=$(status ubuntu)
           {
             echo ""
             echo "## Signing status"
-            if [ -n "$WINDOWS_CERTIFICATE" ] || grep -q 'signCommand' apps/desktop/src-tauri/tauri.windows.conf.json 2>/dev/null; then
-              echo "- Windows: signed with the configured code-signing certificate."
-            else
-              echo "- Windows: unsigned. Windows may show a SmartScreen warning."
-            fi
-            if [ -n "$APPLE_CERTIFICATE" ]; then
-              echo "- macOS: signed and notarized if notarization credentials were also configured."
-            else
-              echo "- macOS: unsigned. macOS Gatekeeper may block first launch."
-            fi
-            if [ -n "$TAURI_SIGNING_RPM_KEY" ]; then
-              echo "- Linux: RPM packages signed with the configured GPG key."
-            else
-              echo "- Linux: standard unsigned packages."
-            fi
+            echo "- Windows: ${WINDOWS_STATUS:-unknown}."
+            echo "- macOS: ${MACOS_STATUS:-unknown}."
+            echo "- Linux: ${LINUX_STATUS:-unknown}."
             echo ""
-            echo "See [docs/SIGNING.md](../docs/SIGNING.md) to enable signed builds."
+            echo "See [docs/SIGNING.md](../docs/SIGNING.md) to enable signed builds. Invalid signing secrets are ignored and produce unsigned artifacts."
           } >> .github/RELEASE_BODY.md
 
       - name: Create GitHub Release

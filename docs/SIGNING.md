@@ -7,7 +7,9 @@ store as GitHub Actions secrets.
 Current state:
 
 - Without secrets, releases are **unsigned** and explicitly labelled as such.
-- With the secrets below configured, new tags produce **signed** installers.
+- With **valid** secrets configured, new tags produce **signed** installers.
+- Invalid or malformed secrets are detected before bundling and ignored; the
+  build continues as unsigned instead of failing the whole release.
 - Existing unsigned release assets do not become signed retroactively. Re-run the
   release workflow or push a new tag after adding the secrets.
 
@@ -32,7 +34,10 @@ cloud HSM, so they need Option B instead.
    certutil -encode certificate.pfx certificate-base64.txt
    ```
 
-4. In the repository, go to **Settings → Secrets and variables → Actions** and
+4. The secret must be **base64 text**, not the raw `.pfx` file and not PEM text.
+   Remove the `BEGIN CERTIFICATE`/`END CERTIFICATE` wrapper lines from
+   `certificate-base64.txt`.
+5. In the repository, go to **Settings → Secrets and variables → Actions** and
    add:
 
    | Secret | Value |
@@ -40,7 +45,7 @@ cloud HSM, so they need Option B instead.
    | `WINDOWS_CERTIFICATE` | Contents of `certificate-base64.txt`, with the `BEGIN/END CERTIFICATE` lines removed |
    | `WINDOWS_CERTIFICATE_PASSWORD` | The `.pfx` export password |
 
-5. Push a new `v*` tag or re-run the Release workflow. The workflow imports the
+6. Push a new `v*` tag or re-run the Release workflow. The workflow imports the
    certificate, writes the thumbprint into the Windows-specific Tauri config,
    and signs with SHA-256 plus a DigiCert timestamp.
 
@@ -82,6 +87,10 @@ Application** certificate. Notarization is required for that certificate type.
    openssl base64 -A -in DeveloperID_Application.p12 -out certificate-base64.txt
    ```
 
+   `APPLE_CERTIFICATE` must be this base64 text. Do **not** paste the raw
+   `.p12`, a `.cer`, or a `-----BEGIN CERTIFICATE-----` block; the CI log error
+   `SecKeychainItemImport: Unable to decode the provided data` means the value
+   was not a valid base64-encoded PKCS#12 bundle.
 4. Add these repository secrets:
 
    | Secret | Value |
@@ -119,16 +128,25 @@ installation. RPM packages can be signed with a GPG key:
 
 | Secret | Value |
 |---|---|
-| `TAURI_SIGNING_RPM_KEY` | ASCII-armored private GPG key |
+| `TAURI_SIGNING_RPM_KEY` | Full ASCII-armored **private** key, including `-----BEGIN PGP PRIVATE KEY BLOCK-----` and `-----END PGP PRIVATE KEY BLOCK-----` |
 | `TAURI_SIGNING_RPM_KEY_PASSPHRASE` | Key passphrase, if any |
+
+Export the exact secret value with:
+
+```sh
+gpg --armor --export-secret-keys YOUR_KEY_ID
+```
+
+The error `failed to parse bytes as ascii armored key` means the secret was a
+public key, a base64 string, or plain text instead of this armored private key.
 
 ## Verify a signed build
 
 Windows:
 
 ```powershell
-signtool verify /pa /v QueryForge_0.1.1_x64-setup.exe
-Get-AuthenticodeSignature QueryForge_0.1.1_x64-setup.exe | Format-List
+signtool verify /pa /v QueryForge_0.1.2_x64-setup.exe
+Get-AuthenticodeSignature QueryForge_0.1.2_x64-setup.exe | Format-List
 ```
 
 macOS:
