@@ -1,20 +1,76 @@
 import type { ConnectionForm, ConnectionProfile, HistoryEntry, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo, TestResult } from './types';
 
-const BASE = '/api';
+type TauriInternals = {
+  invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+};
+
+function tauriInternals(): TauriInternals | null {
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
+  return internals || null;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+let basePromise: Promise<string> | null = null;
+
+/**
+ * Browser builds use Vite's `/api` proxy. Packaged Tauri builds ask Rust for the
+ * port of the embedded qf-server sidecar, then wait for its health endpoint.
+ */
+function apiBase(): Promise<string> {
+  if (!basePromise) {
+    basePromise = (async () => {
+      const tauri = tauriInternals();
+      if (!tauri?.invoke) return '/api';
+
+      const base = await tauri.invoke<string>('qf_api_base');
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 60; attempt++) {
+        try {
+          const res = await fetch(`${base}/health`, { cache: 'no-store' });
+          if (res.ok) return base;
+        } catch (error) {
+          lastError = error;
+        }
+        await sleep(250);
+      }
+      console.error('Embedded server did not become ready', lastError);
+      return base;
+    })().catch((error) => {
+      console.error('Could not resolve desktop API address', error);
+      return tauriInternals() ? 'http://127.0.0.1:8787/api' : '/api';
+    });
+  }
+  return basePromise;
+}
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
-    ...init,
-  });
-  const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok) {
-    const msg = data?.error || data?.message || `Request failed (${res.status})`;
-    throw new Error(msg);
+  const BASE = await apiBase();
+  const { headers, ...rest } = init || {};
+  const isDesktop = !!tauriInternals();
+
+  let lastNetworkError: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await fetch(BASE + path, {
+        ...rest,
+        headers: { 'Content-Type': 'application/json', ...(headers as Record<string, string> || {}) },
+      });
+      const text = await res.text();
+      let data: any = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) {
+        const msg = data?.error || data?.message || `Request failed (${res.status})`;
+        throw new Error(msg);
+      }
+      return data as T;
+    } catch (error) {
+      // The sidecar can still be starting when the first request is issued.
+      if (!isDesktop || !(error instanceof TypeError) || attempt === 3) throw error;
+      lastNetworkError = error;
+      await sleep(250);
+    }
   }
-  return data as T;
+  throw lastNetworkError instanceof Error ? lastNetworkError : new Error('Request failed');
 }
 
 export type DriverMeta = {

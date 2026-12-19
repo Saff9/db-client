@@ -19,7 +19,7 @@ Implemented and verified in this repository:
 - Command palette and keyboard shortcuts, plus an in-app shortcuts reference
 - Connection status pill, transient toasts, and searchable query history
 - Sortable/filterable result grid with a JSON view for document-style results
-- Tauri v2 desktop shell configuration
+- Tauri v2 desktop shell with the Rust API server bundled and started as a managed sidecar
 - Rust tests, SQLite integration tests, CI workflow, smoke test script
 
 ## Partially implemented
@@ -30,7 +30,7 @@ These areas have foundations but are not production-complete yet:
 |---|---|---|
 | SSH tunneling | Fields modeled in connection profile and request payloads | Full tunnel lifecycle, host-key verification, key/passphrase support, and per-connection routing |
 | TLS configuration | Basic SSL boolean and URL mode handling | CA/cert/key UI, mutual TLS, verification controls, per-driver behavior |
-| Desktop packaging | Tauri shell, bundle config, and automated release pipeline exist | Bundle/sidecar the Rust server, generated icons, and supply signing certificates to activate the configured signing/notarization steps |
+| Desktop packaging | Tauri shell embeds the Rust server as a managed sidecar; installers are published automatically | Supply valid signing certificates to activate the configured signing/notarization steps |
 | Table editing | Query-driven insert/update/delete through editor and import | Visual row editor with safe prepared-statement commits and dirty-cell validation |
 | Autocomplete | Monaco baseline language support | Live schema-aware completions from backend metadata |
 | Large results | Result limits and pagination on preview | Streaming rows, cancellation, and virtualized grid rendering |
@@ -96,7 +96,7 @@ Planned drivers, added by implementing `DatabaseDriver` and registering them in 
 - Windows MSI/EXE installers with code signing
 - Linux AppImage, DEB, and RPM packages
 - Auto-update support with signed updater artifacts
-- Bundle the local Rust server with the Tauri desktop app as a managed sidecar
+- Bundle the local Rust server with the Tauri desktop app as a managed sidecar (done)
 
 ## Explicit non-goals for MVP
 

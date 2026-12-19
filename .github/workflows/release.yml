@@ -209,6 +209,9 @@ jobs:
             echo "::warning::Incomplete App Store Connect API credentials; ignoring them."
           fi
 
+      - name: Build server sidecar
+        run: node scripts/build-sidecar.mjs
+
       - name: Build desktop bundles
         working-directory: apps/desktop/src-tauri
         run: npm --prefix ../../../frontend exec -- tauri build

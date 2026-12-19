@@ -78,6 +78,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [statusMsg, setStatusMsg] = useState('Ready');
+  const [backendError, setBackendError] = useState('');
   const [workspaceDir, setWorkspaceDir] = useState('');
   const [tableFilter, setTableFilter] = useState('');
   const [connSearch, setConnSearch] = useState('');
@@ -138,6 +139,14 @@ export default function App() {
 
   const loadHistory = useCallback(async () => {
     try { setHistory(await api.history(200)); } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    api.health()
+      .then(() => { if (alive) setBackendError(''); })
+      .catch((e: any) => { if (alive) setBackendError(e?.message || String(e)); });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => { loadConnections(); loadHistory(); api.workspace().then(w => setWorkspaceDir(w.dataDir)).catch(()=>{}); }, [loadConnections, loadHistory]);
@@ -478,7 +487,15 @@ export default function App() {
   const activeDriver = activeConn?.driver || 'postgres';
   const editorLang = activeDriver === 'mongodb' ? 'json' : activeDriver === 'redis' ? 'plaintext' : 'sql';
   return (
-    <div className="app">
+    <>
+      {backendError && (
+        <div className="backend-banner" role="alert">
+          <AlertCircle size={15} />
+          <span>Local backend unavailable: {backendError}</span>
+          <button className="btn ghost sm" onClick={() => window.location.reload()}>Retry</button>
+        </div>
+      )}
+      <div className="app">
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark"><Database size={15} /></div>
@@ -1097,7 +1114,8 @@ export default function App() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 

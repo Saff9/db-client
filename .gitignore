@@ -5,6 +5,8 @@
 # Node
 node_modules/
 frontend/dist/
+apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/gen/
 frontend/.vite/
 *.tsbuildinfo
 

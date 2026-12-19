@@ -111,11 +111,16 @@ Then run `qf-server` and set `QF_STATIC_DIR` if needed; it serves `frontend/dist
 
 ## Desktop (Tauri) - setup
 
-The Tauri shell is scaffolded in `apps/desktop/src-tauri`.
+The Tauri shell is scaffolded in `apps/desktop/src-tauri`. Packaged builds bundle
+`qf-server` as a sidecar, so the installed app does not need a separately running
+backend.
 
 ```bash
 # install deps once (includes the prebuilt Tauri CLI)
 cd frontend && npm install && cd ..
+
+# build the embedded server sidecar (run after Rust changes)
+node scripts/build-sidecar.mjs
 
 # dev (runs frontend dev server)
 cd apps/desktop/src-tauri

@@ -20,6 +20,7 @@ Download the file for your platform from the **Assets** section below. Verify it
 - CSV / JSON / SQL export and CSV / JSON import for SQL databases
 - Dark-first UI with light theme, command palette, and keyboard shortcuts
 - Sortable/filterable results and a JSON result view
+- Embedded Rust API server started automatically by the desktop app (no separate backend to run)
 
 ## Signing
 
@@ -30,7 +31,7 @@ configured in GitHub Actions secrets, as documented in [docs/SIGNING.md](../docs
 
 ## Known limitations
 
-The desktop app currently bundles the web frontend. The Rust `qf-server` connection engine must be run separately for local development; bundling it as a managed sidecar is planned for Phase 5. Remaining items are listed in [docs/ROADMAP.md](../docs/ROADMAP.md).
+The desktop app bundles both the web frontend and the Rust `qf-server` connection engine. Remaining planned work is listed in [docs/ROADMAP.md](../docs/ROADMAP.md).
 
 ## Source and docs
 

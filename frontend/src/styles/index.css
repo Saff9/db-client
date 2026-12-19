@@ -72,6 +72,28 @@ code, pre, .mono { font-family: var(--mono); }
 ::-webkit-scrollbar-thumb:hover { background: #3a4356; border: 2px solid transparent; background-clip: padding-box; }
 [data-theme="light"] ::-webkit-scrollbar-thumb { background: #cfd5df; border: 2px solid transparent; background-clip: padding-box; }
 
+/* Error states */
+.backend-banner {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 14px;
+  color: #f0c0c0;
+  background: #4a2226;
+  border-bottom: 1px solid #7a3339;
+  font-size: 12px;
+}
+.backend-banner + .app { height: calc(100% - 32px); margin-top: 32px; }
+.crash-screen { display: flex; align-items: center; justify-content: center; height: 100%; background: var(--bg); color: var(--text); }
+.crash-card { max-width: 560px; padding: 28px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); box-shadow: var(--shadow-lg); }
+.crash-card h1 { margin: 0 0 8px; font-size: 20px; }
+.crash-card p { margin: 0 0 16px; color: var(--text-muted); }
+.crash-card pre { max-height: 200px; overflow: auto; padding: 12px; margin: 0 0 18px; border-radius: 8px; background: var(--bg-inset); color: #f0a0a0; white-space: pre-wrap; }
+
 /* Layout */
 .app {
   display: grid;
