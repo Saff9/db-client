@@ -12,21 +12,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    env:
-      # Signing secrets are optional. If they are not configured the build stays unsigned.
-      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-      TAURI_SIGNING_RPM_KEY: ${{ secrets.TAURI_SIGNING_RPM_KEY }}
-      TAURI_SIGNING_RPM_KEY_PASSPHRASE: ${{ secrets.TAURI_SIGNING_RPM_KEY_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -68,11 +53,19 @@ jobs:
         run: npm ci
 
       - name: Import Windows code-signing certificate
-        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != '' && env.WINDOWS_CERTIFICATE_PASSWORD != ''
+        if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'queryforge-signing.pfx'
           $config = 'apps/desktop/src-tauri/tauri.windows.conf.json'
+          if (-not $env:WINDOWS_CERTIFICATE -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            Write-Host 'No Windows certificate configured; building unsigned.'
+            Set-Content -Path signing-status.txt -Value 'unsigned'
+            return
+          }
           try {
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
             $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
@@ -91,7 +84,6 @@ jobs:
             Set-Content -Path signing-status.txt -Value 'signed'
           } catch {
             Write-Host "::warning::Windows certificate could not be imported; building unsigned. $($_.Exception.Message)"
-            Add-Content -Path $env:GITHUB_ENV -Value 'WINDOWS_CERTIFICATE='
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
             if (Test-Path $config -PathType Leaf) { Remove-Item $config -Force }
             Set-Content -Path signing-status.txt -Value 'unsigned'
@@ -100,9 +92,25 @@ jobs:
       - name: Validate Apple signing inputs (macOS)
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          clear_env() { echo "$1=" >> "$GITHUB_ENV"; }
+          set_env() {
+            local name="$1" value="$2" delim="QF_${1}_DELIM"
+            {
+              echo "${name}<<${delim}"
+              printf '%s' "$value"
+              echo
+              echo "$delim"
+            } >> "$GITHUB_ENV"
+          }
           valid=0
+          identity="$APPLE_SIGNING_IDENTITY"
           if [ -n "$APPLE_CERTIFICATE" ]; then
             cert="$RUNNER_TEMP/qf-signing.p12"
             printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$cert" 2>/dev/null || true
@@ -111,69 +119,95 @@ jobs:
               security create-keychain -p qf "$keychain" >/dev/null 2>&1 || true
               security unlock-keychain -p qf "$keychain" >/dev/null 2>&1 || true
               if security import "$cert" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null 2>&1; then
-                if [ -z "$APPLE_SIGNING_IDENTITY" ] || security find-identity -v -p codesigning "$keychain" | grep -Fq "$APPLE_SIGNING_IDENTITY"; then
-                  valid=1
-                else
-                  echo "::warning::APPLE_SIGNING_IDENTITY does not match the certificate; ignoring it."
-                  clear_env APPLE_SIGNING_IDENTITY
-                  valid=1
+                if [ -n "$identity" ] && ! security find-identity -v -p codesigning "$keychain" | grep -Fq "$identity"; then
+                  echo "::warning::APPLE_SIGNING_IDENTITY does not match the certificate; ignoring identity."
+                  identity=""
                 fi
+                valid=1
               fi
               security delete-keychain "$keychain" >/dev/null 2>&1 || true
             fi
-            if [ "$valid" -ne 1 ]; then
+            if [ "$valid" -eq 1 ]; then
+              set_env APPLE_CERTIFICATE "$APPLE_CERTIFICATE"
+              set_env APPLE_CERTIFICATE_PASSWORD "$APPLE_CERTIFICATE_PASSWORD"
+              if [ -n "$identity" ]; then set_env APPLE_SIGNING_IDENTITY "$identity"; fi
+              echo "signed" > signing-status.txt
+            else
               echo "::warning::APPLE_CERTIFICATE could not be imported; building unsigned."
-              clear_env APPLE_CERTIFICATE
-              clear_env APPLE_CERTIFICATE_PASSWORD
-              clear_env APPLE_SIGNING_IDENTITY
+              echo "unsigned" > signing-status.txt
             fi
-          else
-            clear_env APPLE_SIGNING_IDENTITY
-          fi
-
-          if [ "$valid" -eq 1 ]; then
-            echo "signed" > signing-status.txt
           else
             echo "unsigned" > signing-status.txt
           fi
 
-          if [ -n "$APPLE_ID" ] && { [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; }; then
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            set_env APPLE_ID "$APPLE_ID"
+            set_env APPLE_PASSWORD "$APPLE_PASSWORD"
+            set_env APPLE_TEAM_ID "$APPLE_TEAM_ID"
+          elif [ -n "$APPLE_ID" ]; then
             echo "::warning::Incomplete Apple ID notarization credentials; ignoring them."
-            clear_env APPLE_ID
-            clear_env APPLE_PASSWORD
-            clear_env APPLE_TEAM_ID
-          fi
-          if { [ -n "$APPLE_API_KEY" ] || [ -n "$APPLE_API_ISSUER" ] || [ -n "$APPLE_API_KEY_P8" ]; } && \
-             { [ -z "$APPLE_API_KEY" ] || [ -z "$APPLE_API_ISSUER" ] || [ -z "$APPLE_API_KEY_P8" ]; }; then
-            echo "::warning::Incomplete App Store Connect API credentials; ignoring them."
-            clear_env APPLE_API_KEY
-            clear_env APPLE_API_ISSUER
-            clear_env APPLE_API_KEY_P8
           fi
 
       - name: Validate RPM signing key (Linux)
-        if: runner.os == 'Linux' && env.TAURI_SIGNING_RPM_KEY != ''
+        if: runner.os == 'Linux'
         shell: bash
+        env:
+          TAURI_SIGNING_RPM_KEY: ${{ secrets.TAURI_SIGNING_RPM_KEY }}
+          TAURI_SIGNING_RPM_KEY_PASSPHRASE: ${{ secrets.TAURI_SIGNING_RPM_KEY_PASSPHRASE }}
         run: |
-          clear_env() { echo "$1=" >> "$GITHUB_ENV"; }
-          key="$RUNNER_TEMP/qf-rpm-key.asc"
-          printf '%s' "$TAURI_SIGNING_RPM_KEY" > "$key"
-          if grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$key" && gpg --batch --show-keys --with-colons "$key" >/dev/null 2>&1; then
-            echo "signed" > signing-status.txt
+          set_env() {
+            local name="$1" value="$2" delim="QF_${1}_DELIM"
+            {
+              echo "${name}<<${delim}"
+              printf '%s' "$value"
+              echo
+              echo "$delim"
+            } >> "$GITHUB_ENV"
+          }
+          if [ -n "$TAURI_SIGNING_RPM_KEY" ]; then
+            key="$RUNNER_TEMP/qf-rpm-key.asc"
+            printf '%s' "$TAURI_SIGNING_RPM_KEY" > "$key"
+            if grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$key" && gpg --batch --show-keys --with-colons "$key" >/dev/null 2>&1; then
+              set_env TAURI_SIGNING_RPM_KEY "$TAURI_SIGNING_RPM_KEY"
+              if [ -n "$TAURI_SIGNING_RPM_KEY_PASSPHRASE" ]; then
+                set_env TAURI_SIGNING_RPM_KEY_PASSPHRASE "$TAURI_SIGNING_RPM_KEY_PASSPHRASE"
+              fi
+              echo "signed" > signing-status.txt
+            else
+              echo "::warning::TAURI_SIGNING_RPM_KEY is not an ASCII-armored private key; building unsigned."
+              echo "unsigned" > signing-status.txt
+            fi
           else
-            echo "::warning::TAURI_SIGNING_RPM_KEY is not an ASCII-armored private key; building unsigned."
-            clear_env TAURI_SIGNING_RPM_KEY
-            clear_env TAURI_SIGNING_RPM_KEY_PASSPHRASE
             echo "unsigned" > signing-status.txt
           fi
 
       - name: Write App Store Connect API key (macOS)
-        if: runner.os == 'macOS' && env.APPLE_API_KEY != '' && env.APPLE_API_KEY_P8 != ''
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
-          umask 077
-          KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
-          printf '%s' "$APPLE_API_KEY_P8" > "$KEY_PATH"
-          echo "APPLE_API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          set_env() {
+            local name="$1" value="$2" delim="QF_${1}_DELIM"
+            {
+              echo "${name}<<${delim}"
+              printf '%s' "$value"
+              echo
+              echo "$delim"
+            } >> "$GITHUB_ENV"
+          }
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+            umask 077
+            KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+            printf '%s' "$APPLE_API_KEY_P8" > "$KEY_PATH"
+            set_env APPLE_API_KEY "$APPLE_API_KEY"
+            set_env APPLE_API_ISSUER "$APPLE_API_ISSUER"
+            echo "APPLE_API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          elif [ -n "$APPLE_API_KEY" ] || [ -n "$APPLE_API_ISSUER" ] || [ -n "$APPLE_API_KEY_P8" ]; then
+            echo "::warning::Incomplete App Store Connect API credentials; ignoring them."
+          fi
 
       - name: Build desktop bundles
         working-directory: apps/desktop/src-tauri
