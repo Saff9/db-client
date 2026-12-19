@@ -21,6 +21,7 @@ Download the file for your platform from the **Assets** section below. Verify it
 - Dark-first UI with light theme, command palette, and keyboard shortcuts
 - Sortable/filterable results and a JSON result view
 - Embedded Rust API server started automatically by the desktop app (no separate backend to run)
+- Fixed Windows packaging: the server sidecar is staged under Tauri's exact target-triple filename before bundling
 
 ## Signing
 
