@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+const Editor = lazy(() => import('@monaco-editor/react'));
+
 import {
   Database, Plus, Play, Table2, Search, X, Settings, History, Terminal,
   ChevronRight, ChevronDown, Plug, Trash2, RefreshCw, Copy, Download,
@@ -29,11 +30,11 @@ function emptyForm(): ConnectionForm {
   return { name: '', driver: 'postgres', host: '127.0.0.1', port: '5432', username: '', password: '', database: '', filePath: '', uri: '', ssl: false, color: '', readOnly: false };
 }
 
-function defaultSqlForDriver(driver?: string): string {
+function defaultSqlForDriver(driver?: string, database?: string | null): string {
   switch (driver) {
-    case 'mongodb': return '{\n  "db": "test",\n  "collection": "users",\n  "op": "find",\n  "filter": {},\n  "limit": 50\n}';
+    case 'mongodb': return JSON.stringify({ db: database || 'test', collection: 'users', op: 'find', filter: {}, limit: 50 }, null, 2);
     case 'redis': return 'PING';
-    case 'sqlite': return 'SELECT name, type FROM sqlite_master WHERE type=\'table\' ORDER BY name;';
+    case 'sqlite': return "SELECT name, type FROM sqlite_master WHERE type='table' ORDER BY name;";
     default: return 'SELECT 1 AS hello;';
   }
 }
@@ -183,7 +184,12 @@ export default function App() {
       const sess = await ensureSession(connId);
       const sch = await api.schemas(sess.sessionId);
       setSchemas(sch);
-      const defaultSchema = sch.find(s => s.name === 'public')?.name || sch[0]?.name || null;
+      const preferredDb = (connections.find(c => c.id === connId)?.database || '').trim();
+      const defaultSchema =
+        (preferredDb && sch.find(s => s.name === preferredDb)?.name) ||
+        sch.find(s => s.name === 'public')?.name ||
+        sch.find(s => !['admin','local','config'].includes(s.name))?.name ||
+        sch[0]?.name || null;
       setSelectedSchema(defaultSchema);
       if (defaultSchema) {
         setSchemaOpen(o => ({ ...o, [defaultSchema]: true }));
@@ -196,7 +202,7 @@ export default function App() {
       setStatus(`Schema load error: ${e.message}`);
       setSchemas([]); setTables([]);
     } finally { setLoadingSchema(false); }
-  }, [ensureSession]);
+  }, [ensureSession, connections]);
 
   const selectConnection = useCallback(async (connId: string) => {
     setActiveConnId(connId);
@@ -210,7 +216,7 @@ export default function App() {
       setTabs(prev => {
         if (prev.some(t => t.connectionId === connId)) return prev;
         const conn = connections.find(c => c.id === connId);
-        const tab: Tab = { id: uid(), title: 'Query 1', sql: defaultSqlForDriver(conn?.driver), result: null, error: null, running: false, connectionId: connId, kind: 'query' };
+        const tab: Tab = { id: uid(), title: 'Query 1', sql: defaultSqlForDriver(conn?.driver, conn?.database), result: null, error: null, running: false, connectionId: connId, kind: 'query' };
         setActiveTabId(tab.id);
         return [...prev, tab];
       });
@@ -231,7 +237,7 @@ export default function App() {
 
   const openNewTab = useCallback(() => {
     const conn = activeConn;
-    const tab: Tab = { id: uid(), title: `Query ${tabs.filter(t=>t.kind==='query').length + 1}`, sql: defaultSqlForDriver(conn?.driver), result: null, error: null, running: false, connectionId: activeConnId || undefined, kind: 'query' };
+    const tab: Tab = { id: uid(), title: `Query ${tabs.filter(t=>t.kind==='query').length + 1}`, sql: defaultSqlForDriver(conn?.driver, conn?.database), result: null, error: null, running: false, connectionId: activeConnId || undefined, kind: 'query' };
     setTabs(prev => [...prev, tab]);
     setActiveTabId(tab.id);
   }, [activeConn, activeConnId, tabs]);
@@ -370,7 +376,7 @@ export default function App() {
       id: uid(),
       title: t.name,
       sql: conn?.driver === 'mongodb'
-        ? JSON.stringify({ db: schema || 'test', collection: t.name, op: 'find', filter: {}, limit: rowLimit }, null, 2)
+        ? JSON.stringify({ db: schema || conn?.database || 'test', collection: t.name, op: 'find', filter: {}, limit: rowLimit }, null, 2)
         : conn?.driver === 'redis'
           ? `HGETALL ${t.name}`
           : `SELECT * FROM ${schema ? `${quoteIdent(conn?.driver, schema)}.` : ''}${quoteIdent(conn?.driver, t.name)} LIMIT ${rowLimit};`,
@@ -767,11 +773,13 @@ export default function App() {
                     </div>
                   </div>
                   <div className="editor-wrap">
+                    <Suspense fallback={<div className="tree-empty" style={{padding:16}}>Loading editor...</div>}>
                     <Editor
                       height="100%"
                       language={editorLang}
                       theme={theme === 'dark' ? 'vs-dark' : 'light'}
                       value={activeTab?.sql || ''}
+                      loading={<div className="tree-empty" style={{padding:16}}>Loading editor...</div>}
                       onChange={(v) => { if (activeTab) updateTab(activeTab.id, { sql: v || '' }); }}
                       options={{
                         minimap: { enabled: false },
@@ -792,6 +800,7 @@ export default function App() {
                         bracketPairColorization: { enabled: true },
                       }}
                     />
+                    </Suspense>
                   </div>
                 </div>
 
@@ -986,7 +995,7 @@ export default function App() {
                     </div>
                     <div className="field">
                       <label>Database</label>
-                      <input className="input mono" placeholder={editingConn.driver === 'redis' ? '0' : 'postgres'} value={editingConn.database} onChange={e => setEditingConn({...editingConn, database: e.target.value})} />
+                      <input className="input mono" placeholder={editingConn.driver === 'redis' ? '0' : editingConn.driver === 'mongodb' ? 'myDatabase (recommended)' : 'postgres'} value={editingConn.database} onChange={e => setEditingConn({...editingConn, database: e.target.value})} />
                     </div>
                   </div>
                   <div className="field-row">
@@ -1005,7 +1014,7 @@ export default function App() {
               <div className="field">
                 <label>Connection URI (optional)</label>
                 <input className="input mono" placeholder={editingConn.driver === 'postgres' ? 'postgres://user:pass@host:5432/db' : editingConn.driver === 'mongodb' ? 'mongodb://host:27017' : 'Optional override URI'} value={editingConn.uri} onChange={e => setEditingConn({...editingConn, uri: e.target.value})} />
-                <div className="form-hint">When provided, the URI is used for the connection. It is stored encrypted locally.</div>
+                <div className="form-hint">When provided, the URI is used for the connection. It is stored encrypted locally. For MongoDB on shared/managed hosts, set the database name to avoid admin-permission schema errors.</div>
               </div>
 
               <div style={{display:'flex', gap:18, alignItems:'center', flexWrap:'wrap'}}>

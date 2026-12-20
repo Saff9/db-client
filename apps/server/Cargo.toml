@@ -10,7 +10,7 @@ qf-drivers = { path = "../../crates/qf-drivers" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
 uuid.workspace = true
 chrono.workspace = true
 tracing.workspace = true

@@ -1621,7 +1621,7 @@ dependencies = [
 
 [[package]]
 name = "qf-core"
-version = "0.1.5"
+version = "0.1.8"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1639,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "qf-drivers"
-version = "0.1.5"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "qf-server"
-version = "0.1.5"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "axum",

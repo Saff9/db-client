@@ -458,7 +458,25 @@ pub async fn list_schemas(
     };
     match driver.list_schemas(&handle).await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => err(e).into_response(),
+        Err(e) => {
+            // For MongoDB, users on managed/shared clusters often lack listDatabases permission.
+            // Fall back to the connection's configured database so browsing still works.
+            if info.driver == qf_core::models::DriverKind::Mongodb {
+                if let Ok(conns) = state.storage.list_connections() {
+                    if let Some(conn) = conns.into_iter().find(|c| c.id == info.connection_id) {
+                        if let Some(db) = conn.database.clone().filter(|s| !s.trim().is_empty()) {
+                            return Json(vec![qf_core::models::SchemaInfo { name: db }]).into_response();
+                        }
+                        // No configured DB: return a clear actionable error instead of raw admin command failure.
+                        return err(QfError::InvalidInput(
+                            "MongoDB user is not authorized to list databases. Set a default Database in the connection (e.g. the db name from your URI/hosting panel), then reconnect.".into(),
+                        ))
+                        .into_response();
+                    }
+                }
+            }
+            err(e).into_response()
+        }
     }
 }
 
