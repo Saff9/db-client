@@ -12,7 +12,7 @@ exclude = ["apps/desktop/src-tauri"]
 # Build it with: cd apps/desktop/src-tauri && cargo tauri build
 
 [workspace.package]
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 license = "MIT"
 authors = ["QueryForge Contributors"]
@@ -52,3 +52,10 @@ redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 # web
 axum = { version = "0.7", features = ["macros", "ws"] }
 tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "s"
+panic = "abort"
+strip = true

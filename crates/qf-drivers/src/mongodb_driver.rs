@@ -14,8 +14,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
 
+#[derive(Clone)]
+struct MongoHandle {
+    client: Client,
+    default_db: Option<String>,
+}
+
 pub struct MongoDriver {
-    clients: Arc<RwLock<HashMap<String, Client>>>,
+    clients: Arc<RwLock<HashMap<String, MongoHandle>>>,
 }
 
 impl MongoDriver {
@@ -29,6 +35,11 @@ impl Default for MongoDriver {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn mongo_is_unauthorized(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    m.contains("not authorized") || m.contains("unauthorized") || m.contains("code 13")
 }
 
 fn bson_to_json(b: Bson) -> Value {
@@ -72,18 +83,35 @@ fn friendly_mongo_err(e: mongodb::error::Error) -> QfError {
     QfError::Database(msg)
 }
 
+fn mongo_db_from_uri(uri: &str) -> Option<String> {
+    // mongodb://.../dbname?opts  or mongodb+srv://.../dbname?opts
+    let without_scheme = uri.splitn(2, "://").nth(1)?;
+    let after_slash = without_scheme.splitn(2, '/').nth(1)?;
+    let db = after_slash.split('?').next().unwrap_or("").trim();
+    if db.is_empty() { None } else { Some(db.to_string()) }
+}
+
 fn build_mongo_uri(p: &ConnectionProfile, s: &ConnectionSecret) -> String {
     if let Some(uri) = s.uri.as_ref().or(p.uri.as_ref()) {
         return uri.clone();
     }
     let host = p.host.clone().unwrap_or_else(|| "127.0.0.1".into());
     let port = p.port.unwrap_or(27017);
+    let db = p.database.clone().unwrap_or_default();
+    let db_path = if db.is_empty() { "".to_string() } else { format!("/{}", db) };
     match (&p.username, &s.password) {
         (Some(u), Some(pw)) if !u.is_empty() => {
-            format!("mongodb://{}:{}@{}:{}/?authSource=admin", u, pw, host, port)
+            let auth_source = if db.is_empty() { "?authSource=admin".to_string() } else { String::new() };
+            format!("mongodb://{}:{}@{}:{}{}{}", u, pw, host, port, db_path, auth_source)
         }
-        _ => format!("mongodb://{}:{}", host, port),
+        _ => format!("mongodb://{}:{}{}", host, port, db_path),
     }
+}
+
+fn resolve_default_db(profile: &ConnectionProfile, secret: &ConnectionSecret) -> Option<String> {
+    profile.database.clone().filter(|s| !s.trim().is_empty())
+        .or_else(|| secret.uri.as_ref().and_then(|u| mongo_db_from_uri(u)))
+        .or_else(|| profile.uri.as_ref().and_then(|u| mongo_db_from_uri(u)))
 }
 
 #[async_trait]
@@ -121,13 +149,41 @@ impl DatabaseDriver for MongoDriver {
                 .map_err(|e| QfError::Database(e.to_string()))?;
             let client =
                 Client::with_options(opts).map_err(|e| QfError::Database(e.to_string()))?;
-            let db = client.database("admin");
-            let _ = db
-                .run_command(doc! {"ping": 1}, None)
+
+            let default_db = resolve_default_db(&profile, &secret);
+            let ping_db = default_db.clone().unwrap_or_else(|| "admin".into());
+            let ping = client.database(&ping_db).run_command(doc! {"ping": 1}, None).await;
+            if let Err(e) = ping {
+                let msg = e.to_string();
+                if mongo_is_unauthorized(&msg) {
+                    // Role-limited managed user: try admin ping, but don't fail the test only
+                    // because ping command is not authorized.
+                    if ping_db != "admin" {
+                        let admin_ping = client.database("admin").run_command(doc! {"ping": 1}, None).await;
+                        if let Err(e2) = admin_ping {
+                            let msg2 = e2.to_string();
+                            if !mongo_is_unauthorized(&msg2) {
+                                return Err(friendly_mongo_err(e2));
+                            }
+                        }
+                    }
+                } else if ping_db != "admin" {
+                    client
+                        .database("admin")
+                        .run_command(doc! {"ping": 1}, None)
+                        .await
+                        .map_err(|e2| friendly_mongo_err(e2))?;
+                } else {
+                    return Err(friendly_mongo_err(e));
+                }
+            }
+
+            // server version (best effort, never fail connection test because of this)
+            let build = client
+                .database("admin")
+                .run_command(doc! {"buildInfo": 1}, None)
                 .await
-                .map_err(|e| friendly_mongo_err(e))?;
-            // server version
-            let build = db.run_command(doc! {"buildInfo": 1}, None).await.ok();
+                .ok();
             let version = build.and_then(|d| d.get_str("version").ok().map(|s| s.to_string()));
             Ok::<_, QfError>(version)
         }
@@ -158,14 +214,37 @@ impl DatabaseDriver for MongoDriver {
             .await
             .map_err(|e| QfError::Database(e.to_string()))?;
         let client = Client::with_options(opts).map_err(|e| QfError::Database(e.to_string()))?;
-        // ping
-        client
-            .database("admin")
-            .run_command(doc! {"ping": 1}, None)
-            .await
-            .map_err(|e| friendly_mongo_err(e))?;
+
+        // Ping. Managed/shared MongoDB users often lack admin privileges; fall back to the
+        // configured database or a lightweight server command.
+        let default_db = resolve_default_db(profile, secret);
+        let ping_db = default_db.clone().unwrap_or_else(|| "admin".into());
+        let ping = client.database(&ping_db).run_command(doc! {"ping": 1}, None).await;
+        if let Err(e) = ping {
+            let msg = e.to_string();
+            if !mongo_is_unauthorized(&msg) {
+                // Try admin as a secondary probe when a custom db ping failed for non-auth reasons.
+                if ping_db != "admin" {
+                    client
+                        .database("admin")
+                        .run_command(doc! {"ping": 1}, None)
+                        .await
+                        .map_err(|e2| friendly_mongo_err(e2))?;
+                } else {
+                    return Err(friendly_mongo_err(e));
+                }
+            }
+            // Unauthorized ping means credentials may still be valid but role-limited; continue.
+        }
+
         let handle = new_id("h");
-        self.clients.write().insert(handle.clone(), client);
+        self.clients.write().insert(
+            handle.clone(),
+            MongoHandle {
+                client,
+                default_db,
+            },
+        );
         Ok(handle)
     }
 
@@ -175,13 +254,14 @@ impl DatabaseDriver for MongoDriver {
     }
 
     async fn query(&self, handle: &str, req: &QueryRequest) -> QfResult<QueryResult> {
-        let client = {
+        let h = {
             self.clients
                 .read()
                 .get(handle)
                 .cloned()
                 .ok_or_else(|| QfError::SessionNotFound(handle.into()))?
         };
+        let client = h.client.clone();
         let start = Instant::now();
         let input = req.sql.trim();
         if input.is_empty() {
@@ -189,14 +269,26 @@ impl DatabaseDriver for MongoDriver {
         }
         // Supported formats:
         // 1. JSON: {"db":"mydb","collection":"users","op":"find","filter":{},"limit":50}
-        // 2. db.collection.find({...}) / db.collection.aggregate([...]) (simple)
-        // 3. "show dbs" / "show collections <db>"
+        // 2. "show dbs" / "show collections <db>" / "show collections"
         let lower = input.to_lowercase();
         if lower == "show dbs" || lower == "show databases" {
-            let dbs = client
-                .list_database_names(None, None)
-                .await
-                .map_err(|e| QfError::Database(e.to_string()))?;
+            let dbs = match client.list_database_names(None, None).await {
+                Ok(dbs) => dbs,
+                Err(e) => {
+                    let msg = e.to_string();
+                    if mongo_is_unauthorized(&msg) {
+                        if let Some(db) = h.default_db.clone() {
+                            vec![db]
+                        } else {
+                            return Err(QfError::Database(format!(
+                                "{msg}. This user cannot list databases; set a default database in the connection and use 'show collections' or a JSON query with \"db\"."
+                            )));
+                        }
+                    } else {
+                        return Err(QfError::Database(msg));
+                    }
+                }
+            };
             let rows: Vec<BTreeMap<String, Value>> = dbs
                 .into_iter()
                 .map(|n| {
@@ -223,9 +315,11 @@ impl DatabaseDriver for MongoDriver {
             let parts: Vec<&str> = input.split_whitespace().collect();
             let dbname = parts
                 .get(2)
-                .ok_or_else(|| QfError::InvalidInput("Usage: show collections <db>".into()))?;
+                .map(|s| s.to_string())
+                .or_else(|| h.default_db.clone())
+                .ok_or_else(|| QfError::InvalidInput("Usage: show collections <db> (or set a default database on the connection)".into()))?;
             let cols = client
-                .database(dbname)
+                .database(&dbname)
                 .list_collection_names(None)
                 .await
                 .map_err(|e| QfError::Database(e.to_string()))?;
@@ -259,13 +353,15 @@ impl DatabaseDriver for MongoDriver {
         let dbname = parsed
             .get("db")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| QfError::InvalidInput("missing 'db'".into()))?;
+            .map(|s| s.to_string())
+            .or_else(|| h.default_db.clone())
+            .ok_or_else(|| QfError::InvalidInput("missing 'db' (set a default database on the connection or include \"db\")".into()))?;
         let coll = parsed
             .get("collection")
             .and_then(|v| v.as_str())
             .ok_or_else(|| QfError::InvalidInput("missing 'collection'".into()))?;
         let op = parsed.get("op").and_then(|v| v.as_str()).unwrap_or("find");
-        let database = client.database(dbname);
+        let database = client.database(&dbname);
         let collection = database.collection::<Document>(coll);
 
         match op {
@@ -438,40 +534,76 @@ impl DatabaseDriver for MongoDriver {
     }
 
     async fn list_schemas(&self, handle: &str) -> QfResult<Vec<SchemaInfo>> {
-        let client = {
+        let h = {
             self.clients
                 .read()
                 .get(handle)
                 .cloned()
                 .ok_or_else(|| QfError::SessionNotFound(handle.into()))?
         };
-        let dbs = client
-            .list_database_names(None, None)
-            .await
-            .map_err(|e| QfError::Database(e.to_string()))?;
+        let mut dbs = match h.client.list_database_names(None, None).await {
+            Ok(dbs) => dbs,
+            Err(e) => {
+                let msg = e.to_string();
+                if mongo_is_unauthorized(&msg) {
+                    // Managed hosts (Atlas/Clever Cloud/etc.) often disallow listDatabases.
+                    // Fall back to the configured database so the user can still browse collections.
+                    let mut fallback = Vec::new();
+                    if let Some(db) = h.default_db.clone().filter(|s| !s.trim().is_empty()) {
+                        fallback.push(db);
+                    }
+                    if fallback.is_empty() {
+                        return Err(QfError::Database(format!(
+                            "{msg}. This MongoDB user cannot list databases. Add a default database in the connection settings."
+                        )));
+                    }
+                    fallback
+                } else {
+                    return Err(QfError::Database(msg));
+                }
+            }
+        };
+
+        // Prefer configured default DB first.
+        if let Some(def) = h.default_db.as_ref().filter(|s| !s.trim().is_empty()) {
+            if let Some(pos) = dbs.iter().position(|d| d == def) {
+                let v = dbs.remove(pos);
+                dbs.insert(0, v);
+            } else {
+                dbs.insert(0, def.clone());
+            }
+        }
+        // De-prioritize system DBs; keep them only if they are the only options.
+        let has_non_system = dbs.iter().any(|d| !matches!(d.as_str(), "admin" | "local" | "config"));
+        if has_non_system {
+            dbs.retain(|d| !matches!(d.as_str(), "admin" | "local" | "config"));
+        }
+
         Ok(dbs.into_iter().map(|n| SchemaInfo { name: n }).collect())
     }
 
     async fn list_tables(&self, handle: &str, schema: Option<&str>) -> QfResult<Vec<TableInfo>> {
-        let client = {
+        let h = {
             self.clients
                 .read()
                 .get(handle)
                 .cloned()
                 .ok_or_else(|| QfError::SessionNotFound(handle.into()))?
         };
-        let db = schema.ok_or_else(|| {
-            QfError::InvalidInput("MongoDB requires a database (schema) name".into())
-        })?;
-        let cols = client
-            .database(db)
+        let db = schema
+            .map(|s| s.to_string())
+            .or_else(|| h.default_db.clone())
+            .ok_or_else(|| QfError::InvalidInput("MongoDB requires a database name (set default database or select one)".into()))?;
+        let cols = h
+            .client
+            .database(&db)
             .list_collection_names(None::<mongodb::bson::Document>)
             .await
             .map_err(|e| QfError::Database(e.to_string()))?;
         Ok(cols
             .into_iter()
             .map(|n| TableInfo {
-                schema: Some(db.to_string()),
+                schema: Some(db.clone()),
                 name: n,
                 table_type: "collection".into(),
                 row_count_estimate: None,
@@ -486,15 +618,18 @@ impl DatabaseDriver for MongoDriver {
         table: &str,
     ) -> QfResult<Vec<TableColumn>> {
         // Mongo is schemaless; sample a doc to infer fields.
-        let client = {
+        let h = {
             self.clients
                 .read()
                 .get(handle)
                 .cloned()
                 .ok_or_else(|| QfError::SessionNotFound(handle.into()))?
         };
-        let db = schema.ok_or_else(|| QfError::InvalidInput("database required".into()))?;
-        let coll = client.database(db).collection::<Document>(table);
+        let db = schema
+            .map(|s| s.to_string())
+            .or_else(|| h.default_db.clone())
+            .ok_or_else(|| QfError::InvalidInput("database required".into()))?;
+        let coll = h.client.database(&db).collection::<Document>(table);
         let doc = coll
             .find_one(doc! {}, None)
             .await
