@@ -145,8 +145,8 @@ public key, a base64 string, or plain text instead of this armored private key.
 Windows:
 
 ```powershell
-signtool verify /pa /v QueryForge_0.1.6_x64-setup.exe
-Get-AuthenticodeSignature QueryForge_0.1.6_x64-setup.exe | Format-List
+signtool verify /pa /v QueryForge_0.1.7_x64-setup.exe
+Get-AuthenticodeSignature QueryForge_0.1.7_x64-setup.exe | Format-List
 ```
 
 macOS:

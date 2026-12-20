@@ -10,6 +10,7 @@ import {
 import { api, defaultPort, driverColor, driverLabel, formToPayload } from './lib/api';
 import type { ConnectionForm, ConnectionProfile, HistoryEntry, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo } from './lib/types';
 import BrandMark from './components/BrandMark';
+import DriverIcon from './components/DriverIcon';
 
 type Tab = { id: string; title: string; sql: string; result: QueryResult | null; error: string | null; running: boolean; connectionId?: string; kind: 'query' | 'table'; tableRef?: { schema?: string; table: string } };
 
@@ -101,6 +102,8 @@ export default function App() {
   const [historySearch, setHistorySearch] = useState('');
   const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
   const [resultsView, setResultsView] = useState<'grid' | 'json'>('grid');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [rowLimit, setRowLimit] = useState(500);
 
   const activeConn = connections.find(c => c.id === activeConnId) || null;
   const activeSession = activeConnId ? sessions[activeConnId] : undefined;
@@ -198,6 +201,7 @@ export default function App() {
   const selectConnection = useCallback(async (connId: string) => {
     setActiveConnId(connId);
     setStatus('Connecting...');
+    if (window.innerWidth <= 860) setSidebarOpen(false);
     try {
       await ensureSession(connId);
       setStatus('Connected');
@@ -253,7 +257,7 @@ export default function App() {
     setStatus('Running query...');
     try {
       const sess = await ensureSession(connId);
-      const res = await api.query(sess.sessionId, tab.sql, 1000);
+      const res = await api.query(sess.sessionId, tab.sql, rowLimit);
       updateTab(tab.id, { running: false, result: res, error: null });
       setStatus(`Query completed in ${res.executionMs} ms${res.truncated ? ' (truncated)' : ''}`);
       loadHistory();
@@ -262,7 +266,7 @@ export default function App() {
       setStatus('Query failed');
       loadHistory();
     }
-  }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory]);
+  }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory, rowLimit]);
 
   // keyboard shortcuts
   useEffect(() => {
@@ -271,7 +275,8 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'enter') { e.preventDefault(); runActiveQuery(); }
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(v => !v); setPaletteQuery(''); }
       if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); openNewTab(); }
-      if (e.key === 'Escape') { setPaletteOpen(false); setShowConnModal(false); setShowShortcuts(false); }
+      if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); setSidebarOpen(v => !v); }
+      if (e.key === 'Escape') { setPaletteOpen(false); setShowConnModal(false); setShowShortcuts(false); setShowSettings(false); setShowImport(false); }
       if (e.key === '?' && !(e.target as HTMLElement)?.closest?.('input, textarea, .monaco-editor')) { e.preventDefault(); setShowShortcuts(v => !v); }
     };
     window.addEventListener('keydown', onKey);
@@ -365,10 +370,10 @@ export default function App() {
       id: uid(),
       title: t.name,
       sql: conn?.driver === 'mongodb'
-        ? JSON.stringify({ db: schema || 'test', collection: t.name, op: 'find', filter: {}, limit: 100 }, null, 2)
+        ? JSON.stringify({ db: schema || 'test', collection: t.name, op: 'find', filter: {}, limit: rowLimit }, null, 2)
         : conn?.driver === 'redis'
           ? `HGETALL ${t.name}`
-          : `SELECT * FROM ${schema ? `${quoteIdent(conn?.driver, schema)}.` : ''}${quoteIdent(conn?.driver, t.name)} LIMIT 200;`,
+          : `SELECT * FROM ${schema ? `${quoteIdent(conn?.driver, schema)}.` : ''}${quoteIdent(conn?.driver, t.name)} LIMIT ${rowLimit};`,
       result: null, error: null, running: false, connectionId: activeConnId, kind: 'table', tableRef: { schema, table: t.name }
     };
     setTabs(prev => [...prev, tab]);
@@ -379,8 +384,8 @@ export default function App() {
       try {
         const sess = await ensureSession(activeConnId);
         const res = conn?.driver === 'redis'
-          ? await api.previewTable(sess.sessionId, t.name, schema, 200)
-          : await api.query(sess.sessionId, tab.sql, 500);
+          ? await api.previewTable(sess.sessionId, t.name, schema, rowLimit)
+          : await api.query(sess.sessionId, tab.sql, rowLimit);
         updateTab(tab.id, { running: false, result: res, error: null });
         // also load structure
         loadTableStructure(t.name, schema);
@@ -480,6 +485,7 @@ export default function App() {
     items.push({ id: 'toggle-theme', label: 'Toggle Theme', meta: theme === 'dark' ? 'Switch to light' : 'Switch to dark', action: () => setTheme(t => t === 'dark' ? 'light' : 'dark') });
     items.push({ id: 'history', label: 'Show Query History', meta: 'Sidebar', action: () => setSidebarTab('history') });
     items.push({ id: 'shortcuts', label: 'Keyboard Shortcuts', meta: 'Help', action: () => setShowShortcuts(true) });
+    items.push({ id: 'toggle-sidebar', label: 'Toggle Sidebar', meta: 'Ctrl/⌘+B', action: () => setSidebarOpen(v=>!v) });
     for (const c of connections) {
       items.push({ id: `conn-${c.id}`, label: `Connect: ${c.name}`, meta: driverLabel(c.driver), action: () => selectConnection(c.id) });
     }
@@ -501,9 +507,10 @@ export default function App() {
       <div className="app">
       <header className="topbar">
         <div className="brand" title="QueryForge">
+          <button className="icon-btn brand-toggle" onClick={() => setSidebarOpen(v=>!v)} title="Toggle sidebar (Ctrl/⌘+B)"><PanelLeft size={16}/></button>
           <BrandMark size={30} glow />
           <span className="brand-name">QueryForge</span>
-          <span className="muted brand-ver">beta</span>
+          <span className="muted brand-ver hide-mobile">v{appVersion || 'dev'}</span>
         </div>
         <div className="topbar-center">
           <div className="seg">
@@ -512,14 +519,17 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-right">
+          <button className="icon-btn mobile-only" onClick={() => setSidebarOpen(v=>!v)} title="Toggle sidebar (Ctrl/⌘+B)">
+            <PanelLeft size={16} />
+          </button>
           {activeConn && activeSession && (
             <button className="conn-pill connected" onClick={() => disconnectConn(activeConn.id)} title={`Connected to ${activeConn.name} · click to disconnect`}>
-              <span className="dot ok" style={{ background: driverColor(activeConn.driver) }} />
+              <DriverIcon driver={activeConn.driver} size={16} />
               <span className="truncate">{activeConn.name}</span>
-              <span className="faint">· {driverLabel(activeConn.driver)}</span>
+              <span className="faint hide-mobile">· {driverLabel(activeConn.driver)}</span>
             </button>
           )}
-          <button className="btn ghost sm" onClick={() => { setPaletteOpen(true); setPaletteQuery(''); }} title="Command palette (Ctrl/⌘+K)">
+          <button className="btn ghost sm hide-mobile" onClick={() => { setPaletteOpen(true); setPaletteQuery(''); }} title="Command palette (Ctrl/⌘+K)">
             <Command size={14} /> <span className="muted">Command</span> <span className="kbd">⌘K</span>
           </button>
           <button className="icon-btn" onClick={() => setShowShortcuts(true)} title="Keyboard shortcuts (?)">
@@ -532,12 +542,13 @@ export default function App() {
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           <button className="btn primary sm" onClick={() => openConnectionModal()}>
-            <Plus size={14} /> New Connection
+            <Plus size={14} /> <span className="hide-mobile">New Connection</span>
           </button>
         </div>
       </header>
 
-      <div className="workspace">
+      <div className={`workspace ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
+        {sidebarOpen && <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
         <aside className="sidebar">
           <div className="sidebar-header">
             <span className="sidebar-title">{sidebarTab === 'db' ? 'Connections' : 'Query History'}</span>
@@ -563,7 +574,9 @@ export default function App() {
                     const isConnected = !!sessions[c.id];
                     return (
                       <div key={c.id} className={`conn-item ${isActive ? 'active' : ''}`} onClick={() => selectConnection(c.id)}>
-                        <div className="conn-icon" style={{background: c.color || driverColor(c.driver)}}>{driverLabel(c.driver).slice(0,2).toUpperCase()}</div>
+                        <div className="conn-icon-wrap" style={{background: (c.color || driverColor(c.driver)) + '18', borderColor: (c.color || driverColor(c.driver)) + '40'}}>
+                          <DriverIcon driver={c.driver} size={22} />
+                        </div>
                         <div className="conn-meta">
                           <div className="conn-name">{c.name}</div>
                           <div className="conn-sub">{driverLabel(c.driver)}{c.database ? ` · ${c.database}` : c.filePath ? ` · ${c.filePath}` : ''}</div>
@@ -685,6 +698,14 @@ export default function App() {
                    <span className="step"><b>2</b> Explore the schema</span>
                    <span className="step"><b>3</b> Run a query</span>
                  </div>
+                <div className="supported-dbs" aria-label="Supported databases">
+                  {DRIVER_OPTIONS.map(d => (
+                    <div key={d.value} className="supported-db" title={d.label}>
+                      <DriverIcon driver={d.value} size={22} />
+                      <span>{d.label}</span>
+                    </div>
+                  ))}
+                </div>
                 <div className="feature-grid">
                   <div className="feature">
                     <div className="f-icon"><ZapIcon /></div>
@@ -717,10 +738,11 @@ export default function App() {
                 <button className="icon-btn" style={{marginLeft:4, marginBottom:4}} onClick={openNewTab} title="New tab"><Plus size={15}/></button>
                 <div style={{flex:1}} />
                 {activeConn && <div style={{padding:'0 8px 8px', fontSize:11, color:'var(--text-muted)', display:'flex', alignItems:'center', gap:8}}>
-                  <span className={`dot ${activeSession ? 'ok' : ''}`}></span>
+                  <DriverIcon driver={activeConn.driver} size={14} />
                   <span>{activeConn.name}</span>
                   <span className="faint">·</span>
                   <span className="faint">{driverLabel(activeConn.driver)}</span>
+                  {!activeSession && <button className="btn ghost sm" style={{height:24,padding:'0 8px'}} onClick={() => selectConnection(activeConn.id)}><Plug size={12}/> Connect</button>}
                 </div>}
               </div>
 
@@ -735,9 +757,12 @@ export default function App() {
                           <button className={rightPanel === 'structure' ? 'active' : ''} onClick={() => { setRightPanel('structure'); if (activeTab.tableRef) loadTableStructure(activeTab.tableRef.table, activeTab.tableRef.schema); }}>Structure</button>
                         </div>
                       )}
-                      <button className="btn ghost sm" onClick={() => { if (activeTab) navigator.clipboard.writeText(activeTab.sql); setStatus('SQL copied'); }}><Copy size={13}/> Copy</button>
+                      <select className="select limit-select" value={String(rowLimit)} onChange={e => setRowLimit(Number(e.target.value))} title="Row limit">
+                        {[100,200,500,1000,5000].map(n => <option key={n} value={n}>Limit {n}</option>)}
+                      </select>
+                      <button className="btn ghost sm" onClick={() => { if (activeTab) navigator.clipboard.writeText(activeTab.sql); setStatus('SQL copied'); }} title="Copy SQL"><Copy size={13}/> <span className="icon-btn-label">Copy</span></button>
                       <button className="btn primary sm" onClick={runActiveQuery} disabled={activeTab?.running || !activeTab}>
-                        <Play size={13}/> {activeTab?.running ? 'Running...' : 'Run'} <span className="kbd" style={{marginLeft:4}}>⌘↵</span>
+                        <Play size={13}/> {activeTab?.running ? 'Running...' : 'Run'} <span className="kbd hide-mobile" style={{marginLeft:4}}>⌘↵</span>
                       </button>
                     </div>
                   </div>
@@ -918,19 +943,27 @@ export default function App() {
               <button className="icon-btn" onClick={() => setShowConnModal(false)}><X size={18}/></button>
             </div>
             <div className="modal-body">
-              <div className="field-row">
-                <div className="field">
-                  <label>Connection name</label>
-                  <input className="input" placeholder="My Production DB" value={editingConn.name} onChange={e => setEditingConn({...editingConn, name: e.target.value})} />
-                </div>
-                <div className="field">
-                  <label>Database type</label>
-                  <select className="select" value={editingConn.driver} onChange={e => {
-                    const d = e.target.value as any;
-                    setEditingConn({...editingConn, driver: d, port: defaultPort(d)});
-                  }}>
-                    {DRIVER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
+              <div className="field">
+                <label>Connection name</label>
+                <input className="input" placeholder="My Production DB" value={editingConn.name} onChange={e => setEditingConn({...editingConn, name: e.target.value})} />
+              </div>
+              <div className="field">
+                <label>Database type</label>
+                <div className="driver-picker">
+                  {DRIVER_OPTIONS.map(o => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      className={`driver-option ${editingConn.driver === o.value ? 'active' : ''}`}
+                      onClick={() => setEditingConn({...editingConn, driver: o.value as any, port: defaultPort(o.value)})}
+                    >
+                      <DriverIcon driver={o.value} size={24} />
+                      <div style={{minWidth:0}}>
+                        <div className="name">{o.label}</div>
+                        <div className="meta">{o.value === 'sqlite' ? 'Local file' : `Port ${defaultPort(o.value) || '—'}`}</div>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1086,6 +1119,7 @@ export default function App() {
                 ['Run query', 'Ctrl / ⌘ + Enter'],
                 ['New query tab', 'Ctrl / ⌘ + N'],
                 ['Command palette', 'Ctrl / ⌘ + K'],
+                ['Toggle sidebar', 'Ctrl / ⌘ + B'],
                 ['Show shortcuts', '?'],
                 ['Close dialog', 'Esc'],
                 ['Sort results column', 'Click column header'],

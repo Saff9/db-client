@@ -2,12 +2,17 @@
 
 Downloadable desktop build of QueryForge for Windows, macOS, and Linux.
 
-## Fixes in this release
+## What's new in this release
+
+- **Official database brand icons** for PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis across the app (connection list, connection picker, welcome screen).
+- **Responsive UI/UX improvements**: mobile-friendly sidebar overlay/toggle, better small-screen layout, collapsible sidebar (`Ctrl/⌘+B`), improved top bar/actions, and cleaner spacing.
+- **Query workflow improvements**: configurable row limit (100–5000), improved results toolbar, JSON/grid result view, clearer status/empty states.
+- **Polish**: refreshed branding, settings/about panel, and general UX cleanup.
+
+## Previous fixes included
 
 - Fixed **Schema load error: Request failed (422)** caused by session/schema request field naming mismatch.
-- Fixed **MongoDB connection compatibility** for older managed MongoDB servers (wire version 6 / MongoDB 3.6+), including servers that previously failed with the wire-version-9 requirement.
-- Added a **Settings / About** panel (version, data directory, theme, session counts).
-- Refreshed app branding with a new premium QueryForge icon/logo.
+- Fixed **MongoDB connection compatibility** for older managed MongoDB servers (wire version 6 / MongoDB 3.6+).
 
 ## Downloads
 

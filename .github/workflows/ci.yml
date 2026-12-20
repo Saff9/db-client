@@ -59,6 +59,9 @@ jobs:
       - name: Verify Tauri workspace metadata
         working-directory: apps/desktop/src-tauri
         run: cargo metadata --no-deps --format-version 1
+      - name: Build server sidecar
+        run: node scripts/build-sidecar.mjs
+
       - name: Build desktop bundles
         working-directory: apps/desktop/src-tauri
         run: npm --prefix ../../../frontend exec -- tauri build
