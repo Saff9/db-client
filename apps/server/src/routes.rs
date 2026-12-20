@@ -294,6 +294,7 @@ pub async fn connect(State(state): State<AppState>, Json(req): Json<ConnectReque
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DisconnectRequest {
     pub session_id: String,
 }
@@ -435,6 +436,7 @@ pub async fn run_query(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SchemaRequest {
     pub session_id: String,
 }
@@ -461,6 +463,7 @@ pub async fn list_schemas(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TablesRequest {
     pub session_id: String,
     pub schema: Option<String>,
@@ -488,6 +491,7 @@ pub async fn list_tables(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DescribeRequest {
     pub session_id: String,
     pub schema: Option<String>,

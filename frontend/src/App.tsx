@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { api, defaultPort, driverColor, driverLabel, formToPayload } from './lib/api';
 import type { ConnectionForm, ConnectionProfile, HistoryEntry, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo } from './lib/types';
+import BrandMark from './components/BrandMark';
 
 type Tab = { id: string; title: string; sql: string; result: QueryResult | null; error: string | null; running: boolean; connectionId?: string; kind: 'query' | 'table'; tableRef?: { schema?: string; table: string } };
 
@@ -80,6 +81,7 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState('Ready');
   const [backendError, setBackendError] = useState('');
   const [workspaceDir, setWorkspaceDir] = useState('');
+  const [appVersion, setAppVersion] = useState('');
   const [tableFilter, setTableFilter] = useState('');
   const [connSearch, setConnSearch] = useState('');
   const [resultFilter, setResultFilter] = useState('');
@@ -95,6 +97,7 @@ export default function App() {
   const [loadingColumns, setLoadingColumns] = useState(false);
   const [toasts, setToasts] = useState<{ id: string; message: string; kind: 'info' | 'success' | 'error' }[]>([]);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
   const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
   const [resultsView, setResultsView] = useState<'grid' | 'json'>('grid');
@@ -149,7 +152,7 @@ export default function App() {
     return () => { alive = false; };
   }, []);
 
-  useEffect(() => { loadConnections(); loadHistory(); api.workspace().then(w => setWorkspaceDir(w.dataDir)).catch(()=>{}); }, [loadConnections, loadHistory]);
+  useEffect(() => { loadConnections(); loadHistory(); api.workspace().then(w => { setWorkspaceDir(w.dataDir); setAppVersion(w.appVersion || ''); }).catch(()=>{}); }, [loadConnections, loadHistory]);
 
   // restore sessions on load
   useEffect(() => {
@@ -497,10 +500,10 @@ export default function App() {
       )}
       <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark"><Database size={15} /></div>
-          <span>QueryForge</span>
-          <span className="muted">beta</span>
+        <div className="brand" title="QueryForge">
+          <BrandMark size={30} glow />
+          <span className="brand-name">QueryForge</span>
+          <span className="muted brand-ver">beta</span>
         </div>
         <div className="topbar-center">
           <div className="seg">
@@ -521,6 +524,9 @@ export default function App() {
           </button>
           <button className="icon-btn" onClick={() => setShowShortcuts(true)} title="Keyboard shortcuts (?)">
             <Keyboard size={16} />
+          </button>
+          <button className="icon-btn" onClick={() => setShowSettings(true)} title="Settings / About">
+            <Settings size={16} />
           </button>
           <button className="icon-btn" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} title="Toggle theme">
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
@@ -665,8 +671,8 @@ export default function App() {
           {!activeConnId && tabs.length === 0 ? (
             <div className="welcome">
               <div className="welcome-card">
-                <div style={{display:'inline-flex', alignItems:'center', justifyContent:'center', width:64, height:64, borderRadius:18, background:'linear-gradient(135deg,#6e8bff,#9a7bff)', marginBottom:20, boxShadow:'0 10px 30px rgba(110,139,255,0.35)'}}>
-                  <Database size={30} color="white" />
+                <div style={{marginBottom:20}}>
+                  <BrandMark size={72} glow />
                 </div>
                 <h1>Welcome to <span className="grad">QueryForge</span></h1>
                 <p className="lead">A fast, secure, and beautiful database workspace. Connect to your databases, explore schemas, run queries, and manage data — all in one place.</p>
@@ -895,7 +901,8 @@ export default function App() {
         </div>
         <div className="statusbar-right">
           <span className="status-item">{statusMsg}</span>
-          <span className="status-item faint">{workspaceDir ? workspaceDir.replace('/home/saffanakbar942', '~') : 'QueryForge'}</span>
+          <span className="status-item faint" title={workspaceDir || ''}>{workspaceDir ? workspaceDir.replace('/home/saffanakbar942', '~') : 'QueryForge'}</span>
+          {appVersion && <span className="status-item faint">v{appVersion}</span>}
         </div>
       </footer>
 
@@ -1088,6 +1095,37 @@ export default function App() {
                   <span className="kbd">{keys}</span>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSettings && (
+        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowSettings(false); }}>
+          <div className="modal" style={{width: 620}}>
+            <div className="modal-header">
+              <div>
+                <h2>Settings</h2>
+                <p>Local app details and workspace info.</p>
+              </div>
+              <button className="icon-btn" onClick={() => setShowSettings(false)}><X size={18}/></button>
+            </div>
+            <div className="modal-body">
+              <div className="settings-grid">
+                <div className="settings-row"><span className="label">App</span><span className="value">QueryForge {appVersion ? `v${appVersion}` : ''}</span></div>
+                <div className="settings-row"><span className="label">Theme</span><span className="value" style={{textTransform:'capitalize'}}>{theme}</span></div>
+                <div className="settings-row"><span className="label">Data directory</span><span className="value mono" title={workspaceDir}>{workspaceDir || '—'}</span></div>
+                <div className="settings-row"><span className="label">Connections</span><span className="value">{connections.length}</span></div>
+                <div className="settings-row"><span className="label">Active sessions</span><span className="value">{Object.keys(sessions).length}</span></div>
+                <div className="settings-row"><span className="label">Backend</span><span className="value">Embedded local Rust server</span></div>
+              </div>
+              <div className="muted small" style={{marginTop:14, lineHeight:1.6}}>
+                Credentials are stored locally and encrypted at rest. Passwords are never written to logs.
+              </div>
+              <div className="modal-footer" style={{paddingLeft:0,paddingRight:0,paddingBottom:0}}>
+                <button className="btn" onClick={() => { setShowSettings(false); setShowShortcuts(true); }}><Keyboard size={14}/> Shortcuts</button>
+                <button className="btn primary" onClick={() => setShowSettings(false)}>Done</button>
+              </div>
             </div>
           </div>
         </div>

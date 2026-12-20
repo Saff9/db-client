@@ -12,7 +12,7 @@ exclude = ["apps/desktop/src-tauri"]
 # Build it with: cd apps/desktop/src-tauri && cargo tauri build
 
 [workspace.package]
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 license = "MIT"
 authors = ["QueryForge Contributors"]
@@ -44,7 +44,9 @@ futures = "0.3"
 
 # db drivers
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "sqlite", "postgres", "mysql", "chrono", "uuid", "json"] }
-mongodb = { version = "3", features = ["sync"] }
+# Use mongodb 2.x for broader server compatibility (MongoDB 3.6+/wire v6), including
+# managed clusters still running 4.0/4.2-era wire versions.
+mongodb = { version = "2.8.2", default-features = false, features = ["tokio-runtime"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 
 # web

@@ -121,15 +121,8 @@ code, pre, .mono { font-family: var(--mono); }
   color: var(--text);
   min-width: 220px;
 }
-.brand-mark {
-  width: 26px; height: 26px;
-  background: linear-gradient(135deg, #6e8bff 0%, #9a7bff 100%);
-  border-radius: 7px;
-  display: flex; align-items: center; justify-content: center;
-  color: white;
-  box-shadow: 0 4px 12px rgba(110,139,255,0.35);
-}
-.brand span.muted { color: var(--text-muted); font-weight: 500; margin-left: 4px; font-size: 11px; }
+.brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.1px; }
+.brand-ver { color: var(--text-muted); font-weight: 600; margin-left: 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .6px; padding: 2px 6px; border-radius: 999px; background: var(--bg-hover); border: 1px solid var(--border); }
 .topbar-center {
   display: flex; align-items: center; gap: 8px; flex: 1; justify-content: center;
 }
@@ -655,3 +648,11 @@ code, pre, .mono { font-family: var(--mono); }
   .sidebar { display: none; }
   .content-split { grid-template-rows: minmax(160px, 40%) 6px minmax(140px, 1fr); }
 }
+
+/* Settings */
+.settings-grid { display: flex; flex-direction: column; gap: 10px; }
+.settings-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.settings-row:last-child { border-bottom: none; }
+.settings-row .label { color: var(--text-muted); font-size: 12px; min-width: 140px; }
+.settings-row .value { color: var(--text); font-size: 13px; text-align: right; word-break: break-word; }
+.settings-row .value.mono { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }

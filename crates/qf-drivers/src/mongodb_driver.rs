@@ -61,6 +61,17 @@ fn doc_to_map(doc: Document) -> BTreeMap<String, Value> {
     m
 }
 
+fn friendly_mongo_err(e: mongodb::error::Error) -> QfError {
+    let msg = e.to_string();
+    // mongodb 2.x works with 3.6+ (wire v6) but gives an opaque compat message for very old servers.
+    if msg.contains("wire version") || msg.contains("compatible") {
+        return QfError::Database(format!(
+            "{msg}. Tip: this server is too old for the bundled MongoDB driver; upgrade the MongoDB server (recommended 4.2+) or connect through a compatible endpoint."
+        ));
+    }
+    QfError::Database(msg)
+}
+
 fn build_mongo_uri(p: &ConnectionProfile, s: &ConnectionSecret) -> String {
     if let Some(uri) = s.uri.as_ref().or(p.uri.as_ref()) {
         return uri.clone();
@@ -111,13 +122,12 @@ impl DatabaseDriver for MongoDriver {
             let client =
                 Client::with_options(opts).map_err(|e| QfError::Database(e.to_string()))?;
             let db = client.database("admin");
-            let doc = db
-                .run_command(doc! {"ping": 1})
+            let _ = db
+                .run_command(doc! {"ping": 1}, None)
                 .await
-                .map_err(|e| QfError::Database(e.to_string()))?;
-            let _ = doc;
+                .map_err(|e| friendly_mongo_err(e))?;
             // server version
-            let build = db.run_command(doc! {"buildInfo": 1}).await.ok();
+            let build = db.run_command(doc! {"buildInfo": 1}, None).await.ok();
             let version = build.and_then(|d| d.get_str("version").ok().map(|s| s.to_string()));
             Ok::<_, QfError>(version)
         }
@@ -151,9 +161,9 @@ impl DatabaseDriver for MongoDriver {
         // ping
         client
             .database("admin")
-            .run_command(doc! {"ping": 1})
+            .run_command(doc! {"ping": 1}, None)
             .await
-            .map_err(|e| QfError::Database(e.to_string()))?;
+            .map_err(|e| friendly_mongo_err(e))?;
         let handle = new_id("h");
         self.clients.write().insert(handle.clone(), client);
         Ok(handle)
@@ -184,7 +194,7 @@ impl DatabaseDriver for MongoDriver {
         let lower = input.to_lowercase();
         if lower == "show dbs" || lower == "show databases" {
             let dbs = client
-                .list_database_names()
+                .list_database_names(None, None)
                 .await
                 .map_err(|e| QfError::Database(e.to_string()))?;
             let rows: Vec<BTreeMap<String, Value>> = dbs
@@ -216,7 +226,7 @@ impl DatabaseDriver for MongoDriver {
                 .ok_or_else(|| QfError::InvalidInput("Usage: show collections <db>".into()))?;
             let cols = client
                 .database(dbname)
-                .list_collection_names()
+                .list_collection_names(None)
                 .await
                 .map_err(|e| QfError::Database(e.to_string()))?;
             let rows: Vec<BTreeMap<String, Value>> = cols
@@ -268,9 +278,10 @@ impl DatabaseDriver for MongoDriver {
                     .get("limit")
                     .and_then(|v| v.as_i64())
                     .unwrap_or(req.limit as i64);
+                let mut opts = mongodb::options::FindOptions::default();
+                opts.limit = Some(limit);
                 let mut cursor = collection
-                    .find(filter)
-                    .limit(limit)
+                    .find(filter, opts)
                     .await
                     .map_err(|e| QfError::Database(e.to_string()))?;
                 let mut rows = Vec::new();
@@ -318,7 +329,7 @@ impl DatabaseDriver for MongoDriver {
                     _ => return Err(QfError::InvalidInput("pipeline must be an array".into())),
                 };
                 let mut cursor = collection
-                    .aggregate(stages)
+                    .aggregate(stages, None)
                     .await
                     .map_err(|e| QfError::Database(e.to_string()))?;
                 let mut rows = Vec::new();
@@ -361,7 +372,7 @@ impl DatabaseDriver for MongoDriver {
                 let doc = mongodb::bson::to_document(&doc_v)
                     .map_err(|e| QfError::InvalidInput(e.to_string()))?;
                 let res = collection
-                    .insert_one(doc)
+                    .insert_one(doc, None)
                     .await
                     .map_err(|e| QfError::Database(e.to_string()))?;
                 Ok(QueryResult {
@@ -380,7 +391,7 @@ impl DatabaseDriver for MongoDriver {
                     .and_then(|v| mongodb::bson::to_document(v).ok())
                     .unwrap_or_default();
                 let res = collection
-                    .delete_many(filter)
+                    .delete_many(filter, None)
                     .await
                     .map_err(|e| QfError::Database(e.to_string()))?;
                 Ok(QueryResult {
@@ -403,7 +414,7 @@ impl DatabaseDriver for MongoDriver {
                     .and_then(|v| mongodb::bson::to_document(v).ok())
                     .ok_or_else(|| QfError::InvalidInput("missing 'update'".into()))?;
                 let res = collection
-                    .update_many(filter, update)
+                    .update_many(filter, update, None)
                     .await
                     .map_err(|e| QfError::Database(e.to_string()))?;
                 Ok(QueryResult {
@@ -435,7 +446,7 @@ impl DatabaseDriver for MongoDriver {
                 .ok_or_else(|| QfError::SessionNotFound(handle.into()))?
         };
         let dbs = client
-            .list_database_names()
+            .list_database_names(None, None)
             .await
             .map_err(|e| QfError::Database(e.to_string()))?;
         Ok(dbs.into_iter().map(|n| SchemaInfo { name: n }).collect())
@@ -454,7 +465,7 @@ impl DatabaseDriver for MongoDriver {
         })?;
         let cols = client
             .database(db)
-            .list_collection_names()
+            .list_collection_names(None::<mongodb::bson::Document>)
             .await
             .map_err(|e| QfError::Database(e.to_string()))?;
         Ok(cols
@@ -485,7 +496,7 @@ impl DatabaseDriver for MongoDriver {
         let db = schema.ok_or_else(|| QfError::InvalidInput("database required".into()))?;
         let coll = client.database(db).collection::<Document>(table);
         let doc = coll
-            .find_one(doc! {})
+            .find_one(doc! {}, None)
             .await
             .map_err(|e| QfError::Database(e.to_string()))?;
         let mut cols = Vec::new();
