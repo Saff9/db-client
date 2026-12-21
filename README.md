@@ -15,6 +15,7 @@ Pick the file for your OS:
 - **Windows:** `.msi` or `.exe`
 - **macOS:** `.dmg` or `.app.tar.gz`
 - **Linux:** `.deb`, `.rpm`, or `.AppImage`
+- **Android:** `.apk` (debug-signed for sideloading; connects to a self-hosted server). See [docs/ANDROID.md](docs/ANDROID.md).
 
 Release assets are unsigned until signing secrets are configured. New tags are
 signed automatically once the certificates are added in GitHub Actions secrets;
@@ -54,7 +55,7 @@ docker compose up --build
 ## Highlights
 
 - **Real database connections** (no mock data) via async Rust drivers
-- **Dark-first premium UI** inspired by Linear / VS Code / TablePlus
+- **Dark-first premium UI** inspired by Linear / VS Code / TablePlus, with 7 themes and draggable/resizable workspace panels (sidebar + editor/results), output panel, and tab actions
 - **Secure credential storage**: passwords/URIs encrypted at rest locally (AES-256-GCM master key in app data dir)
 - **SQL + NoSQL editor**: Monaco-based editor, query execution, results grid, history
 - **Schema explorer**: browse schemas/databases, tables/collections, preview data, inspect structure

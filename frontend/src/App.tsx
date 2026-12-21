@@ -83,6 +83,16 @@ export default function App() {
   const [selectedSchema, setSelectedSchema] = useState<string | null>(null);
   const [schemaOpen, setSchemaOpen] = useState<Record<string, boolean>>({});
   const [sidebarTab, setSidebarTab] = useState<'db' | 'history'>('db');
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const n = Number(localStorage.getItem('qf.sidebar.width') || 280);
+    return Number.isFinite(n) ? Math.min(520, Math.max(220, n)) : 280;
+  });
+  const [editorRatio, setEditorRatio] = useState<number>(() => {
+    const n = Number(localStorage.getItem('qf.editor.ratio') || 42);
+    return Number.isFinite(n) ? Math.min(75, Math.max(20, n)) : 42;
+  });
+  const [bottomPanel, setBottomPanel] = useState<'results' | 'output'>('results');
+  const [outputLog, setOutputLog] = useState<{ id: string; ts: string; level: 'info' | 'error' | 'success'; text: string }[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -101,6 +111,8 @@ export default function App() {
   const [connSearch, setConnSearch] = useState('');
   const [resultFilter, setResultFilter] = useState('');
   const [loadingSchema, setLoadingSchema] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const contentSplitRef = useRef<HTMLDivElement | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [importTable, setImportTable] = useState('');
   const [importSchema, setImportSchema] = useState('');
@@ -113,6 +125,7 @@ export default function App() {
   const [toasts, setToasts] = useState<{ id: string; message: string; kind: 'info' | 'success' | 'error' }[]>([]);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [apiBaseOverride, setApiBaseOverride] = useState<string>(() => localStorage.getItem('qf.api.base') || '');
   const [historySearch, setHistorySearch] = useState('');
   const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
   const [resultsView, setResultsView] = useState<'grid' | 'json'>('grid');
@@ -140,6 +153,8 @@ export default function App() {
   useEffect(() => { localStorage.setItem('qf.editor.fontSize', String(editorFontSize)); }, [editorFontSize]);
   useEffect(() => { localStorage.setItem('qf.editor.minimap', editorMinimap ? '1' : '0'); }, [editorMinimap]);
   useEffect(() => { localStorage.setItem('qf.editor.wordWrap', editorWordWrap ? '1' : '0'); }, [editorWordWrap]);
+  useEffect(() => { localStorage.setItem('qf.sidebar.width', String(Math.round(sidebarWidth))); }, [sidebarWidth]);
+  useEffect(() => { localStorage.setItem('qf.editor.ratio', String(Math.round(editorRatio))); }, [editorRatio]);
   useEffect(() => { setSort(null); setResultFilter(''); setResultsView('grid'); }, [activeTabId]);
 
   const loadConnections = useCallback(async () => {
@@ -270,6 +285,21 @@ export default function App() {
     setTabs(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
   }, []);
 
+  const moveTab = useCallback((id: string, dir: -1 | 1) => {
+    setTabs(prev => {
+      const i = prev.findIndex(t => t.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }, []);
+
+  const pushLog = useCallback((level: 'info' | 'error' | 'success', text: string) => {
+    setOutputLog(prev => [...prev.slice(-199), { id: uid(), ts: new Date().toLocaleTimeString(), level, text }]);
+  }, []);
+
   const runActiveQuery = useCallback(async () => {
     const tab = tabs.find(t => t.id === activeTabId);
     if (!tab) return;
@@ -282,13 +312,41 @@ export default function App() {
       const res = await api.query(sess.sessionId, tab.sql, rowLimit);
       updateTab(tab.id, { running: false, result: res, error: null });
       setStatus(`Query completed in ${res.executionMs} ms${res.truncated ? ' (truncated)' : ''}`);
+      pushLog('success', `Query completed in ${res.executionMs} ms${res.truncated ? ' (truncated)' : ''}`);
       loadHistory();
     } catch (e: any) {
       updateTab(tab.id, { running: false, error: e.message, result: null });
       setStatus('Query failed');
+      pushLog('error', `Query failed: ${e.message}`);
       loadHistory();
     }
-  }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory, rowLimit]);
+  }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory, rowLimit, pushLog]);
+
+  const startSidebarDrag = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    const onMove = (ev: MouseEvent) => setSidebarWidth(Math.min(520, Math.max(220, startW + ev.clientX - startX)));
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startSplitDrag = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const el = contentSplitRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const onMove = (ev: MouseEvent) => {
+      const pct = ((ev.clientY - rect.top) / rect.height) * 100;
+      setEditorRatio(Math.min(75, Math.max(20, pct)));
+    };
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const cycleTheme = () => {
     setTheme(t => {
@@ -520,6 +578,8 @@ export default function App() {
     items.push({ id: 'toggle-minimap', label: 'Toggle Minimap', meta: editorMinimap ? 'On' : 'Off', action: () => setEditorMinimap(v=>!v) });
     items.push({ id: 'font-up', label: 'Editor Font Size: Increase', meta: `${editorFontSize}px`, action: () => setEditorFontSize(s=>Math.min(22,s+1)) });
     items.push({ id: 'font-down', label: 'Editor Font Size: Decrease', meta: `${editorFontSize}px`, action: () => setEditorFontSize(s=>Math.max(11,s-1)) });
+    if (activeTab) items.push({ id: 'move-tab-left', label: 'Move Active Tab Left', meta: 'Tabs', action: () => moveTab(activeTab.id, -1) });
+    if (activeTab) items.push({ id: 'move-tab-right', label: 'Move Active Tab Right', meta: 'Tabs', action: () => moveTab(activeTab.id, 1) });
     if (activeTab) items.push({ id: 'rename-tab', label: 'Rename Active Tab', meta: activeTab.title, action: () => {
       const name = window.prompt('Rename tab', activeTab.title);
       if (name && name.trim()) updateTab(activeTab.id, { title: name.trim().slice(0, 40) });
@@ -539,12 +599,15 @@ export default function App() {
     items.push({ id: 'shortcuts', label: 'Keyboard Shortcuts', meta: 'Help', action: () => setShowShortcuts(true) });
     items.push({ id: 'settings', label: 'Open Settings', meta: 'App', action: () => setShowSettings(true) });
     items.push({ id: 'toggle-sidebar', label: 'Toggle Sidebar', meta: 'Ctrl/⌘+B', action: () => setSidebarOpen(v=>!v) });
+    items.push({ id: 'show-output', label: 'Show Output Panel', meta: 'VS Code style', action: () => { setBottomPanel('output'); } });
+    items.push({ id: 'show-results', label: 'Show Results Panel', meta: 'VS Code style', action: () => { setBottomPanel('results'); } });
+    items.push({ id: 'reset-layout', label: 'Reset Panel Layout', meta: 'Layout', action: () => { setSidebarWidth(280); setEditorRatio(42); } });
     for (const c of connections) {
       items.push({ id: `conn-${c.id}`, label: `Connect: ${c.name}`, meta: driverLabel(c.driver), action: () => selectConnection(c.id) });
     }
     const q = paletteQuery.toLowerCase().trim();
     return q ? items.filter(i => i.label.toLowerCase().includes(q) || (i.meta||'').toLowerCase().includes(q)) : items;
-  }, [connections, paletteQuery, theme, openNewTab, runActiveQuery, editorWordWrap, editorMinimap, editorFontSize, activeTab, updateTab, selectConnection, refreshSchema]);
+  }, [connections, paletteQuery, theme, openNewTab, runActiveQuery, editorWordWrap, editorMinimap, editorFontSize, activeTab, updateTab, selectConnection, refreshSchema, moveTab]);
 
   const activeDriver = activeConn?.driver || 'postgres';
   const editorLang = activeDriver === 'mongodb' ? 'json' : activeDriver === 'redis' ? 'plaintext' : 'sql';
@@ -607,7 +670,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className={`workspace ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
+      <div ref={workspaceRef} className={`workspace ${sidebarOpen ? '' : 'sidebar-collapsed'}`} style={{ ['--sidebar-width' as any]: `${sidebarWidth}px` }}>
         {sidebarOpen && <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
         <aside className="sidebar">
           <div className="sidebar-header">
@@ -739,6 +802,7 @@ export default function App() {
             </>
           )}
         </aside>
+        <div className="sidebar-splitter" onMouseDown={startSidebarDrag} title="Drag to resize sidebar" />
 
         <main className="main">
           {!activeConnId && tabs.length === 0 ? (
@@ -806,7 +870,7 @@ export default function App() {
                 </div>}
               </div>
 
-              <div className="content-split">
+              <div ref={contentSplitRef} className="content-split" style={{ gridTemplateRows: `minmax(140px, ${editorRatio}%) 6px minmax(140px, 1fr)` }}>
                 <div className="pane">
                   <div className="pane-header">
                     <div className="pane-title"><Terminal size={13}/> {activeTab?.kind === 'table' ? 'Table Query' : 'Query Editor'}</div>
@@ -858,12 +922,16 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="splitter" />
+                <div className="splitter" onMouseDown={startSplitDrag} title="Drag to resize editor/results" />
 
                 <div className="pane">
                   <div className="pane-header">
                     <div className="pane-title">
-                      {rightPanel === 'structure' ? <><Table2 size={13}/> Structure</> : <><Rows3 size={13}/> Results</>}
+                      <div className="seg" style={{marginRight:8}}>
+                        <button className={bottomPanel === 'results' ? 'active' : ''} onClick={() => setBottomPanel('results')}><Rows3 size={12}/> Results</button>
+                        <button className={bottomPanel === 'output' ? 'active' : ''} onClick={() => setBottomPanel('output')}><Terminal size={12}/> Output</button>
+                      </div>
+                      {bottomPanel === 'results' && (rightPanel === 'structure' ? <><Table2 size={13}/> Structure</> : <><Rows3 size={13}/> Results</>)}
                       {activeTab?.result && rightPanel === 'results' && (
                         <span className="badge" style={{marginLeft:4}}>
                           {(visibleResult?.rows.length ?? activeTab.result.rows.length)} row{(visibleResult?.rows.length ?? activeTab.result.rows.length) === 1 ? '' : 's'}
@@ -873,7 +941,7 @@ export default function App() {
                       )}
                     </div>
                     <div className="pane-actions">
-                      {rightPanel === 'results' && (
+                      {bottomPanel === 'results' && rightPanel === 'results' && (
                         <>
                           <div className="seg" style={{marginRight:2}}>
                             <button className={resultsView === 'grid' ? 'active' : ''} onClick={() => setResultsView('grid')} title="Grid view"><Table2 size={12}/> Grid</button>
@@ -888,7 +956,19 @@ export default function App() {
                     </div>
                   </div>
 
-                  {rightPanel === 'structure' && activeTab?.tableRef ? (
+                  {bottomPanel === 'output' ? (
+                    <div className="results-wrap output-panel">
+                      <div className="output-toolbar">
+                        <span className="pane-title"><Terminal size={13}/> Output</span>
+                        <button className="btn ghost sm" onClick={() => setOutputLog([])}><Trash2 size={12}/> Clear</button>
+                      </div>
+                      {outputLog.length === 0 ? (
+                        <div className="empty-state" style={{minHeight:120}}><div className="icon-wrap"><Terminal size={18}/></div><h3>No output yet</h3><p>Query status and errors will be logged here.</p></div>
+                      ) : outputLog.map(line => (
+                        <div key={line.id} className={`output-line ${line.level}`}><span className="ts">{line.ts}</span><span>{line.text}</span></div>
+                      ))}
+                    </div>
+                  ) : rightPanel === 'structure' && activeTab?.tableRef ? (
                     <div className="results-wrap">
                       {loadingColumns ? <div className="tree-empty" style={{padding:20}}>Loading structure...</div> : (
                         <table className="data-table">
@@ -1220,7 +1300,11 @@ export default function App() {
                 <div className="settings-row"><span className="label">Data directory</span><span className="value mono" title={workspaceDir}>{workspaceDir || '—'}</span></div>
                 <div className="settings-row"><span className="label">Connections</span><span className="value">{connections.length}</span></div>
                 <div className="settings-row"><span className="label">Active sessions</span><span className="value">{Object.keys(sessions).length}</span></div>
-                <div className="settings-row"><span className="label">Backend</span><span className="value">Embedded local Rust server</span></div>
+                <div className="settings-row"><span className="label">Backend</span><span className="value">{import.meta.env.VITE_QF_API_BASE || 'Embedded local Rust server'}</span></div>
+                <div className="settings-row"><span className="label">API address</span>
+                  <input className="input mono" style={{width:280}} placeholder="http://host:8787/api" value={apiBaseOverride} onChange={e => setApiBaseOverride(e.target.value)} />
+                </div>
+                <div className="muted small" style={{marginTop:-8}}>Mobile builds connect to a self-hosted qf-server. Save a URL here to override the embedded default, then reload.</div>
               </div>
 
               <div className="settings-section" style={{marginTop:16}}>
@@ -1255,7 +1339,12 @@ export default function App() {
               </div>
               <div className="modal-footer" style={{paddingLeft:0,paddingRight:0,paddingBottom:0}}>
                 <button className="btn" onClick={() => { setShowSettings(false); setShowShortcuts(true); }}><Keyboard size={14}/> Shortcuts</button>
-                <button className="btn primary" onClick={() => setShowSettings(false)}>Done</button>
+                <button className="btn primary" onClick={() => {
+                  const v = apiBaseOverride.trim().replace(/\/$/, '');
+                  if (v) localStorage.setItem('qf.api.base', v); else localStorage.removeItem('qf.api.base');
+                  setShowSettings(false);
+                  if (v) window.location.reload();
+                }}>Done</button>
               </div>
             </div>
           </div>

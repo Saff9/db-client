@@ -237,8 +237,67 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
             signing-status.txt
 
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform, build tools and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Initialize Android project
+        working-directory: apps/desktop
+        env:
+          CI: 'true'
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          NDK_HOME: ${{ env.NDK_HOME }}
+        run: npm --prefix ../../frontend exec -- tauri android init --ci --skip-targets-install
+
+      - name: Build signed debug APK
+        working-directory: apps/desktop/src-tauri
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          NDK_HOME: ${{ env.NDK_HOME }}
+          VITE_QF_API_BASE: 'http://10.0.2.2:8787/api'
+          QF_MOBILE_API_BASE: 'http://10.0.2.2:8787/api'
+        run: |
+          npm --prefix ../../../frontend exec -- tauri android build --debug
+          mkdir -p "$GITHUB_WORKSPACE/release-assets"
+          find gen/android -type f -name '*.apk' -exec cp {} "$GITHUB_WORKSPACE/release-assets/" \;
+          test -n "$(find "$GITHUB_WORKSPACE/release-assets" -name '*.apk' -print -quit)" || (echo "No APK produced" && exit 1)
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundles-android
+          if-no-files-found: error
+          path: release-assets/*.apk
+
   publish:
-    needs: build
+    needs: [build, android]
     if: always() && needs.build.result != 'cancelled'
     runs-on: ubuntu-latest
     permissions:
@@ -261,7 +320,7 @@ jobs:
           find release-assets -type f \( \
             -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o \
             -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o \
-            -name '*.tar.gz' \
+            -name '*.apk' -o -name '*.tar.gz' \
           \) -exec cp {} dist/ \;
           echo "Collected files:"
           ls -la dist
