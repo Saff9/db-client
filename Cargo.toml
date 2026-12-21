@@ -12,7 +12,7 @@ exclude = ["apps/desktop/src-tauri"]
 # Build it with: cd apps/desktop/src-tauri && cargo tauri build
 
 [workspace.package]
-version = "0.1.9"
+version = "0.1.10"
 edition = "2021"
 license = "MIT"
 authors = ["QueryForge Contributors"]

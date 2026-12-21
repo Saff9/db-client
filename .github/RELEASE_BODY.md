@@ -1,18 +1,22 @@
-# QueryForge desktop release
+# QueryForge desktop + mobile release
 
-Downloadable desktop build of QueryForge for Windows, macOS, and Linux.
+Downloadable builds of QueryForge for Windows, macOS, Linux, and Android.
 
-## What's new in this release
+## What's new in v0.1.10
 
-- **Official database brand icons** for PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis across the app (connection list, connection picker, welcome screen).
-- **Responsive UI/UX improvements**: mobile-friendly sidebar overlay/toggle, better small-screen layout, collapsible sidebar (`Ctrl/⌘+B`), improved top bar/actions, and cleaner spacing.
-- **Query workflow improvements**: configurable row limit (100–5000), improved results toolbar, JSON/grid result view, clearer status/empty states.
-- **Polish**: refreshed branding, settings/about panel, and general UX cleanup.
+- **VS Code-style workspace controls**: draggable sidebar and editor/results splitters with saved layout, a Results/Output panel switcher, and a query Output log (success/error/timestamped) with command-palette actions to show panels or reset layout.
+- **Tab management improvements**: move the active tab left/right from the command palette.
+- **7 polished themes** including Vercel/Linear clean dark, theme picker, and `Ctrl/Cmd+Shift+L` cycle.
+- **Editor settings**: font size, word wrap, minimap, plus command palette actions.
+- **Mobile/APK support (self-hosted backend)**: Android builds embed a default API address and allow setting the API address in Settings. The APK connects to your own `qf-server`; it does not bundle the desktop sidecar.
+- **Quality pass**: expanded Rust tests for MongoDB URI/database resolution, authorization error detection, and BSON→JSON conversion; frontend production build and workspace tests validated.
 
 ## Previous fixes included
 
 - Fixed **Schema load error: Request failed (422)** caused by session/schema request field naming mismatch.
 - Fixed **MongoDB connection compatibility** for older managed MongoDB servers (wire version 6 / MongoDB 3.6+).
+- Fixed managed MongoDB schema listing by resolving the configured/default database instead of relying on `admin` list permissions.
+- Official database brand icons, responsive UI, reduced memory/startup footprint.
 
 ## Downloads
 
@@ -21,18 +25,25 @@ Downloadable desktop build of QueryForge for Windows, macOS, and Linux.
 | Windows | `.msi` installer | `.exe` NSIS installer |
 | macOS | `.dmg` | `.app.tar.gz` |
 | Linux | `.deb` (Debian/Ubuntu) | `.AppImage`, `.rpm` |
+| Android | `.apk` (debug-signed, sideload) | Build from source with your own signing key |
 
 Download the file for your platform from the **Assets** section below. Verify it with `SHA256SUMS.txt` if you want to check integrity.
 
+## Android / self-hosted web
+
+The APK talks to a self-hosted QueryForge server (`cargo run -p qf-server`, or the Docker image) on one port. Set the API address in **Settings → API address** to a reachable URL such as `https://db.example.com/api` before use. Never expose an unauthenticated server to the public internet; place it behind HTTPS and authentication/VPN.
+
+See `docs/ANDROID.md` in the repository for details.
+
 ## What is included
 
-- PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis drivers
+- PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis drivers (real connections)
 - Encrypted local credential storage (AES-256-GCM)
 - Schema explorer, SQL/NoSQL editor, query history, and results grid
 - CSV / JSON / SQL export and CSV / JSON import for SQL databases
-- Dark-first UI with light theme, command palette, and keyboard shortcuts
-- Embedded Rust API server started automatically by the desktop app
+- Dark-first UI with multiple themes, command palette, and keyboard shortcuts
+- Desktop: embedded Rust API server started automatically by the app
 
 ## Signing
 
-The exact signing status of this release is listed below. Unsigned builds can trigger operating-system warnings; only install if you trust this repository and its source code.
+Desktop signing status is listed below. Unsigned desktop builds can trigger operating-system warnings; only install if you trust this repository and its source code. Invalid signing secrets are ignored and produce unsigned artifacts. The Android APK is built with the Android debug key for sideloading, not Play Store publishing.

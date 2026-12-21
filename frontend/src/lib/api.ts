@@ -19,6 +19,12 @@ let basePromise: Promise<string> | null = null;
 function apiBase(): Promise<string> {
   if (!basePromise) {
     basePromise = (async () => {
+      // Self-hosted mobile builds embed the API URL at build time. Users can
+      // override it in Settings without rebuilding.
+      const savedBase = localStorage.getItem('qf.api.base')?.trim();
+      const mobileBase = savedBase || (import.meta.env.VITE_QF_API_BASE as string | undefined)?.trim();
+      if (mobileBase) return mobileBase.replace(/\/$/, '');
+
       const tauri = tauriInternals();
       if (!tauri?.invoke) return '/api';
 

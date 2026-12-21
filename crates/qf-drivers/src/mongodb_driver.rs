@@ -1,6 +1,7 @@
+use futures::stream::TryStreamExt;
+
 use crate::DatabaseDriver;
 use async_trait::async_trait;
-use futures::stream::TryStreamExt;
 use mongodb::{
     bson::{doc, Bson, Document},
     options::ClientOptions,
@@ -686,5 +687,50 @@ impl DatabaseDriver for MongoDriver {
             },
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qf_core::models::{ConnectionProfile, ConnectionSecret, DriverKind};
+
+    #[test]
+    fn parses_database_from_mongo_uris() {
+        assert_eq!(mongo_db_from_uri("mongodb://u:p@host:27017/app?authSource=admin"), Some("app".into()));
+        assert_eq!(mongo_db_from_uri("mongodb+srv://cluster.example.com/production"), Some("production".into()));
+        assert_eq!(mongo_db_from_uri("mongodb://host:27017"), None);
+    }
+
+    #[test]
+    fn detects_mongo_authorization_errors() {
+        assert!(mongo_is_unauthorized("not authorized on admin to execute command"));
+        assert!(mongo_is_unauthorized("unauthorized"));
+        assert!(!mongo_is_unauthorized("connection refused"));
+    }
+
+    #[test]
+    fn resolves_explicit_database_before_uri_database() {
+        let mut p = ConnectionProfile {
+            id: "x".into(), name: "x".into(), driver: DriverKind::Mongodb,
+            host: Some("localhost".into()), port: Some(27017), username: None,
+            database: Some("explicit".into()), file_path: None, uri: Some("mongodb://localhost/uri-db".into()),
+            ssl: false, tls: None, ssh: None, color: None, read_only: false,
+            created_at: chrono::Utc::now(), updated_at: chrono::Utc::now(), secret: None,
+        };
+        let s = ConnectionSecret { password: None, uri: None, ssh_password: None };
+        assert_eq!(resolve_default_db(&p, &s), Some("explicit".into()));
+        p.database = None;
+        assert_eq!(resolve_default_db(&p, &s), Some("uri-db".into()));
+    }
+
+    #[test]
+    fn converts_nested_bson_to_json() {
+        let doc = doc! { "ok": true, "n": 1_i32, "nested": { "s": "x" }, "arr": [1_i32, 2_i32] };
+        let map = doc_to_map(doc);
+        assert_eq!(map["ok"], Value::Bool(true));
+        assert_eq!(map["n"], serde_json::json!(1));
+        assert_eq!(map["nested"], serde_json::json!({ "s": "x" }));
+        assert_eq!(map["arr"], serde_json::json!([1, 2]));
     }
 }
