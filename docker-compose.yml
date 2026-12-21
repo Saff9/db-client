@@ -1,0 +1,15 @@
+services:
+  queryforge:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      QF_STATIC_DIR: /app/frontend/dist
+    volumes:
+      - queryforge-data:/root/.local/share/queryforge
+    restart: unless-stopped
+
+volumes:
+  queryforge-data:
