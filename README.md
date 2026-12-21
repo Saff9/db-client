@@ -4,7 +4,7 @@
 
 > Status: MVP foundation (working core + real connections + production-minded architecture). Built for local-first use, with a web preview mode and a Tauri desktop shell.
 
-## Install
+## Install (Desktop)
 
 Download the latest ready-to-install desktop build from the GitHub Releases page:
 
@@ -20,6 +20,36 @@ Release assets are unsigned until signing secrets are configured. New tags are
 signed automatically once the certificates are added in GitHub Actions secrets;
 see [docs/SIGNING.md](docs/SIGNING.md) for the exact setup. Check release notes
 and `SHA256SUMS.txt` before installing.
+
+## Web / Self-host
+
+QueryForge can also run as a **self-hosted web app**. The Rust server serves both the API and the built frontend on one port.
+
+### Easiest (local)
+```bash
+cargo run -p qf-server
+# open http://127.0.0.1:8787
+```
+
+### Docker (recommended for self-hosting)
+```bash
+docker build -t queryforge .
+docker run --rm -p 8787:8787 -v queryforge-data:/root/.local/share/queryforge queryforge
+# open http://localhost:8787
+```
+
+Or with Docker Compose:
+```bash
+docker compose up --build
+# open http://localhost:8787
+```
+
+### Where to host (web)
+- **Local machine / LAN**: easiest and safest for database tools.
+- **VPS** (Hetzner/DigitalOcean/etc.) with Docker + reverse proxy (Caddy/Nginx) + HTTPS.
+- **PaaS** that supports Docker (Fly.io, Railway, Render, etc.).
+
+**Security note (important):** QueryForge is a database client. Do **not** expose it publicly without protection. If you host it on the web, put it behind HTTPS and authentication (VPN, Tailscale, SSO/reverse-proxy auth, or IP allowlist). Credentials are encrypted at rest locally, but the app itself should be treated as privileged admin access.
 
 ## Highlights
 

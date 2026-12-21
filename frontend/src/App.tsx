@@ -61,7 +61,20 @@ function downloadText(filename: string, content: string, mime = 'text/plain') {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('qf.theme') as any) || 'dark');
+  type ThemeName = 'dark' | 'light' | 'vercel' | 'linear' | 'midnight' | 'nord' | 'graphite';
+  const THEMES: { value: ThemeName; label: string; note: string }[] = [
+    { value: 'dark', label: 'Dark', note: 'Default' },
+    { value: 'light', label: 'Light', note: 'Clean' },
+    { value: 'vercel', label: 'Vercel', note: 'Pure black' },
+    { value: 'linear', label: 'Linear', note: 'Slate violet' },
+    { value: 'midnight', label: 'Midnight', note: 'Blue black' },
+    { value: 'nord', label: 'Nord', note: 'Cool arctic' },
+    { value: 'graphite', label: 'Graphite', note: 'Warm neutral' },
+  ];
+  const [theme, setTheme] = useState<ThemeName>(() => (localStorage.getItem('qf.theme') as ThemeName) || 'dark');
+  const [editorFontSize, setEditorFontSize] = useState<number>(() => Number(localStorage.getItem('qf.editor.fontSize') || 13));
+  const [editorMinimap, setEditorMinimap] = useState<boolean>(() => localStorage.getItem('qf.editor.minimap') === '1');
+  const [editorWordWrap, setEditorWordWrap] = useState<boolean>(() => localStorage.getItem('qf.editor.wordWrap') !== '0');
   const [connections, setConnections] = useState<ConnectionProfile[]>([]);
   const [sessions, setSessions] = useState<Record<string, SessionInfo>>({}); // connectionId -> session
   const [activeConnId, setActiveConnId] = useState<string | null>(null);
@@ -124,6 +137,9 @@ export default function App() {
   }, []);
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('qf.theme', theme); }, [theme]);
+  useEffect(() => { localStorage.setItem('qf.editor.fontSize', String(editorFontSize)); }, [editorFontSize]);
+  useEffect(() => { localStorage.setItem('qf.editor.minimap', editorMinimap ? '1' : '0'); }, [editorMinimap]);
+  useEffect(() => { localStorage.setItem('qf.editor.wordWrap', editorWordWrap ? '1' : '0'); }, [editorWordWrap]);
   useEffect(() => { setSort(null); setResultFilter(''); setResultsView('grid'); }, [activeTabId]);
 
   const loadConnections = useCallback(async () => {
@@ -274,6 +290,13 @@ export default function App() {
     }
   }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory, rowLimit]);
 
+  const cycleTheme = () => {
+    setTheme(t => {
+      const idx = THEMES.findIndex(x => x.value === t);
+      return THEMES[(idx + 1) % THEMES.length].value;
+    });
+  };
+
   // keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -282,12 +305,13 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(v => !v); setPaletteQuery(''); }
       if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); openNewTab(); }
       if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); setSidebarOpen(v => !v); }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); cycleTheme(); }
       if (e.key === 'Escape') { setPaletteOpen(false); setShowConnModal(false); setShowShortcuts(false); setShowSettings(false); setShowImport(false); }
       if (e.key === '?' && !(e.target as HTMLElement)?.closest?.('input, textarea, .monaco-editor')) { e.preventDefault(); setShowShortcuts(v => !v); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [runActiveQuery, openNewTab]);
+  }, [runActiveQuery, openNewTab, cycleTheme]);
 
   const openConnectionModal = (conn?: ConnectionProfile) => {
     setTestResult(null);
@@ -453,6 +477,7 @@ export default function App() {
       : { column, dir: 'asc' });
   };
 
+
   const visibleResult = useMemo(() => {
     const res = activeTab?.result;
     if (!res) return null;
@@ -488,16 +513,38 @@ export default function App() {
     items.push({ id: 'new-tab', label: 'New Query Tab', meta: 'Tab', action: openNewTab });
     items.push({ id: 'run', label: 'Run Query', meta: 'Ctrl/⌘+Enter', action: runActiveQuery });
     items.push({ id: 'refresh-schema', label: 'Refresh Schema', meta: 'Explorer', action: refreshSchema });
-    items.push({ id: 'toggle-theme', label: 'Toggle Theme', meta: theme === 'dark' ? 'Switch to light' : 'Switch to dark', action: () => setTheme(t => t === 'dark' ? 'light' : 'dark') });
+    for (const th of THEMES) {
+      items.push({ id: `theme-${th.value}`, label: `Theme: ${th.label}`, meta: th.note + (theme === th.value ? ' (active)' : ''), action: () => setTheme(th.value) });
+    }
+    items.push({ id: 'toggle-wrap', label: 'Toggle Word Wrap', meta: editorWordWrap ? 'On' : 'Off', action: () => setEditorWordWrap(v=>!v) });
+    items.push({ id: 'toggle-minimap', label: 'Toggle Minimap', meta: editorMinimap ? 'On' : 'Off', action: () => setEditorMinimap(v=>!v) });
+    items.push({ id: 'font-up', label: 'Editor Font Size: Increase', meta: `${editorFontSize}px`, action: () => setEditorFontSize(s=>Math.min(22,s+1)) });
+    items.push({ id: 'font-down', label: 'Editor Font Size: Decrease', meta: `${editorFontSize}px`, action: () => setEditorFontSize(s=>Math.max(11,s-1)) });
+    if (activeTab) items.push({ id: 'rename-tab', label: 'Rename Active Tab', meta: activeTab.title, action: () => {
+      const name = window.prompt('Rename tab', activeTab.title);
+      if (name && name.trim()) updateTab(activeTab.id, { title: name.trim().slice(0, 40) });
+    }});
+    if (activeTab) items.push({ id: 'duplicate-tab', label: 'Duplicate Active Tab', meta: activeTab.title, action: () => {
+      const t = { ...activeTab, id: uid(), title: `${activeTab.title} copy`, result: null, error: null, running: false };
+      setTabs(prev => [...prev, t]); setActiveTabId(t.id);
+    }});
+    if (activeTab) items.push({ id: 'close-other-tabs', label: 'Close Other Tabs', meta: 'Tabs', action: () => {
+      setTabs(prev => prev.filter(t => t.id === activeTab.id));
+      setActiveTabId(activeTab.id);
+    }});
+    if (activeTab && activeTab.kind === 'query') items.push({ id: 'format-json', label: 'Format JSON (Mongo/JSON tab)', meta: 'Editor', action: () => {
+      try { const obj = JSON.parse(activeTab.sql); updateTab(activeTab.id, { sql: JSON.stringify(obj, null, 2) }); setStatus('Formatted JSON'); } catch { setStatus('Format JSON failed: content is not valid JSON'); }
+    }});
     items.push({ id: 'history', label: 'Show Query History', meta: 'Sidebar', action: () => setSidebarTab('history') });
     items.push({ id: 'shortcuts', label: 'Keyboard Shortcuts', meta: 'Help', action: () => setShowShortcuts(true) });
+    items.push({ id: 'settings', label: 'Open Settings', meta: 'App', action: () => setShowSettings(true) });
     items.push({ id: 'toggle-sidebar', label: 'Toggle Sidebar', meta: 'Ctrl/⌘+B', action: () => setSidebarOpen(v=>!v) });
     for (const c of connections) {
       items.push({ id: `conn-${c.id}`, label: `Connect: ${c.name}`, meta: driverLabel(c.driver), action: () => selectConnection(c.id) });
     }
     const q = paletteQuery.toLowerCase().trim();
     return q ? items.filter(i => i.label.toLowerCase().includes(q) || (i.meta||'').toLowerCase().includes(q)) : items;
-  }, [connections, paletteQuery, theme, openNewTab, runActiveQuery]);
+  }, [connections, paletteQuery, theme, openNewTab, runActiveQuery, editorWordWrap, editorMinimap, editorFontSize, activeTab, updateTab, selectConnection, refreshSchema]);
 
   const activeDriver = activeConn?.driver || 'postgres';
   const editorLang = activeDriver === 'mongodb' ? 'json' : activeDriver === 'redis' ? 'plaintext' : 'sql';
@@ -544,9 +591,16 @@ export default function App() {
           <button className="icon-btn" onClick={() => setShowSettings(true)} title="Settings / About">
             <Settings size={16} />
           </button>
-          <button className="icon-btn" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} title="Toggle theme">
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
+          <div className="theme-picker" title="Theme">
+            <select
+              className="input theme-select"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as any)}
+              aria-label="Theme"
+            >
+              {THEMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </div>
           <button className="btn primary sm" onClick={() => openConnectionModal()}>
             <Plus size={14} /> <span className="hide-mobile">New Connection</span>
           </button>
@@ -777,17 +831,17 @@ export default function App() {
                     <Editor
                       height="100%"
                       language={editorLang}
-                      theme={theme === 'dark' ? 'vs-dark' : 'light'}
+                      theme={theme === 'light' ? 'light' : 'vs-dark'}
                       value={activeTab?.sql || ''}
                       loading={<div className="tree-empty" style={{padding:16}}>Loading editor...</div>}
                       onChange={(v) => { if (activeTab) updateTab(activeTab.id, { sql: v || '' }); }}
                       options={{
-                        minimap: { enabled: false },
-                        fontSize: 13,
+                        minimap: { enabled: editorMinimap },
+                        fontSize: editorFontSize,
                         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
                         lineNumbers: 'on',
                         scrollBeyondLastLine: false,
-                        wordWrap: 'on',
+                        wordWrap: editorWordWrap ? 'on' : 'off',
                         padding: { top: 12, bottom: 12 },
                         renderLineHighlight: 'line',
                         overviewRulerBorder: false,
@@ -1129,9 +1183,11 @@ export default function App() {
                 ['New query tab', 'Ctrl / ⌘ + N'],
                 ['Command palette', 'Ctrl / ⌘ + K'],
                 ['Toggle sidebar', 'Ctrl / ⌘ + B'],
+                ['Cycle theme', 'Ctrl / ⌘ + Shift + L'],
                 ['Show shortcuts', '?'],
                 ['Close dialog', 'Esc'],
                 ['Sort results column', 'Click column header'],
+                ['Copy a result row', 'Row copy button'],
               ].map(([label, keys]) => (
                 <div key={label} className="shortcut-row">
                   <span>{label}</span>
@@ -1156,12 +1212,44 @@ export default function App() {
             <div className="modal-body">
               <div className="settings-grid">
                 <div className="settings-row"><span className="label">App</span><span className="value">QueryForge {appVersion ? `v${appVersion}` : ''}</span></div>
-                <div className="settings-row"><span className="label">Theme</span><span className="value" style={{textTransform:'capitalize'}}>{theme}</span></div>
+                <div className="settings-row"><span className="label">Theme</span>
+                  <select className="input" style={{width:180,height:32}} value={theme} onChange={e=>setTheme(e.target.value as any)}>
+                    {THEMES.map(t => <option key={t.value} value={t.value}>{t.label} — {t.note}</option>)}
+                  </select>
+                </div>
                 <div className="settings-row"><span className="label">Data directory</span><span className="value mono" title={workspaceDir}>{workspaceDir || '—'}</span></div>
                 <div className="settings-row"><span className="label">Connections</span><span className="value">{connections.length}</span></div>
                 <div className="settings-row"><span className="label">Active sessions</span><span className="value">{Object.keys(sessions).length}</span></div>
                 <div className="settings-row"><span className="label">Backend</span><span className="value">Embedded local Rust server</span></div>
               </div>
+
+              <div className="settings-section" style={{marginTop:16}}>
+                <div className="section-title">Editor</div>
+                <div className="settings-grid">
+                  <div className="settings-row"><span className="label">Font size</span>
+                    <select className="input" style={{width:120,height:32}} value={String(editorFontSize)} onChange={e=>setEditorFontSize(Number(e.target.value))}>
+                      {[12,13,14,15,16,18].map(n => <option key={n} value={n}>{n}px</option>)}
+                    </select>
+                  </div>
+                  <div className="settings-row"><span className="label">Word wrap</span>
+                    <label className="check" style={{margin:0}}><input type="checkbox" checked={editorWordWrap} onChange={e=>setEditorWordWrap(e.target.checked)} /> Enabled</label>
+                  </div>
+                  <div className="settings-row"><span className="label">Minimap</span>
+                    <label className="check" style={{margin:0}}><input type="checkbox" checked={editorMinimap} onChange={e=>setEditorMinimap(e.target.checked)} /> Enabled</label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="settings-section" style={{marginTop:16}}>
+                <div className="section-title">Web / Self-host</div>
+                <div className="muted small" style={{lineHeight:1.7}}>
+                  <div><b style={{color:'var(--text)'}}>Desktop:</b> download the installer from GitHub Releases (recommended for local DBs).</div>
+                  <div style={{marginTop:6}}><b style={{color:'var(--text)'}}>Web (self-host):</b> run the Rust server and open its URL. It serves the built frontend and API from one port.</div>
+                  <div style={{marginTop:6}} className="mono">cargo run -p qf-server  # then open http://127.0.0.1:8787</div>
+                  <div style={{marginTop:6}}>For remote access, put it behind HTTPS + auth (VPN/reverse proxy). Do not expose an unauthenticated DB client to the public internet.</div>
+                </div>
+              </div>
+
               <div className="muted small" style={{marginTop:14, lineHeight:1.6}}>
                 Credentials are stored locally and encrypted at rest. Passwords are never written to logs.
               </div>
