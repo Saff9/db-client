@@ -4,17 +4,16 @@ import type { DriverKind } from '../lib/types';
 type Props = { driver: DriverKind | string; size?: number; style?: CSSProperties; className?: string; withBg?: boolean };
 
 /**
- * Database icons bundled locally under frontend/public/db-icons.
- * Sources requested by project owner: Flaticon (PostgreSQL, MySQL, MariaDB, SQLite, DB logo)
- * and Icons8 (MongoDB, Redis).
+ * Official brand logos bundled locally under frontend/public/db-icons
+ * (devicon/devicon original SVG marks: green MongoDB leaf, MySQL dolphin, etc.).
  */
 const ICON_FILES: Record<string, { title: string; src: string; color: string }> = {
-  postgres: { title: 'PostgreSQL', src: '/db-icons/postgresql.png', color: '#336791' },
-  mysql: { title: 'MySQL', src: '/db-icons/mysql.png', color: '#4479A1' },
-  mariadb: { title: 'MariaDB', src: '/db-icons/mariadb.png', color: '#003545' },
-  sqlite: { title: 'SQLite', src: '/db-icons/sqlite.png', color: '#003B57' },
-  mongodb: { title: 'MongoDB', src: '/db-icons/mongodb.png', color: '#47A248' },
-  redis: { title: 'Redis', src: '/db-icons/redis.png', color: '#D82C20' },
+  postgres: { title: 'PostgreSQL', src: '/db-icons/postgresql.svg', color: '#336791' },
+  mysql: { title: 'MySQL', src: '/db-icons/mysql.svg', color: '#00618A' },
+  mariadb: { title: 'MariaDB', src: '/db-icons/mariadb.svg', color: '#003545' },
+  sqlite: { title: 'SQLite', src: '/db-icons/sqlite.svg', color: '#003956' },
+  mongodb: { title: 'MongoDB', src: '/db-icons/mongodb.svg', color: '#439934' },
+  redis: { title: 'Redis', src: '/db-icons/redis.svg', color: '#D82C20' },
   database: { title: 'Database', src: '/db-icons/database.png', color: '#6E8BFF' },
 };
 

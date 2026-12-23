@@ -1,4 +1,4 @@
-# Android / APK (v0.1.10)
+# Android / APK (v2.0.0)
 
 QueryForge's Android app is a Tauri mobile client. It uses the same React UI and connects to a **self-hosted QueryForge server**; the desktop sidecar cannot run inside Android.
 

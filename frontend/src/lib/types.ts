@@ -34,6 +34,16 @@ export interface ConnectionForm {
   readOnly: boolean;
 }
 
+export interface ParsedConnectionUrl {
+  driver: DriverKind;
+  host: string;
+  port: number | null;
+  username: string | null;
+  password: string | null;
+  database: string | null;
+  ssl: boolean;
+}
+
 export interface SessionInfo {
   sessionId: string;
   connectionId: string;

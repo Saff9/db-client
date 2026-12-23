@@ -55,7 +55,8 @@ docker compose up --build
 ## Highlights
 
 - **Real database connections** (no mock data) via async Rust drivers
-- **Dark-first premium UI** inspired by Linear / VS Code / TablePlus, with 7 themes and draggable/resizable workspace panels (sidebar + editor/results), output panel, and tab actions
+- **Paste-and-parse connection URLs** (`postgres://`, `mysql://`, `mariadb://`, `sqlite://`, `mongodb://`, `mongodb+srv://`, `redis://`, `rediss://`) to auto-fill the connection form
+- **Dark-first premium UI** inspired by Linear / VS Code / TablePlus, with 7 themes, official database brand icons, draggable/resizable workspace panels (sidebar + editor/results), output panel, and tab actions
 - **Secure credential storage**: passwords/URIs encrypted at rest locally (AES-256-GCM master key in app data dir)
 - **SQL + NoSQL editor**: Monaco-based editor, query execution, results grid, history
 - **Schema explorer**: browse schemas/databases, tables/collections, preview data, inspect structure

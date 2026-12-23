@@ -1,4 +1,4 @@
-import type { ConnectionForm, ConnectionProfile, HistoryEntry, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo, TestResult } from './types';
+import type { ConnectionForm, ConnectionProfile, DriverKind, HistoryEntry, ParsedConnectionUrl, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo, TestResult } from './types';
 
 type TauriInternals = {
   invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -130,6 +130,61 @@ export function formToPayload(f: ConnectionForm) {
     color: f.color || undefined,
     readOnly: f.readOnly,
   };
+}
+
+/** Parse a pasted DB URL with the same rules as the Rust backend. */
+export function parseConnectionUrl(raw: string): ParsedConnectionUrl | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (/^sqlite::memory:?$/i.test(value)) {
+    return { driver: 'sqlite', host: '', port: null, username: null, password: null, database: ':memory:', ssl: false };
+  }
+  const m = value.match(/^([a-z+]+):\/\/(.*)$/i);
+  if (!m) return null;
+  const scheme = m[1].toLowerCase();
+  const drivers: Record<string, DriverKind> = {
+    postgres: 'postgres', postgresql: 'postgres', mysql: 'mysql', mariadb: 'mariadb',
+    sqlite: 'sqlite', mongodb: 'mongodb', 'mongodb+srv': 'mongodb', redis: 'redis', rediss: 'redis',
+  };
+  const driver = drivers[scheme];
+  if (!driver) return null;
+  const rest = m[2];
+  if (driver === 'sqlite') {
+    return { driver, host: '', port: null, username: null, password: null, database: rest, ssl: false };
+  }
+  const noQuery = rest.split(/[?#]/)[0];
+  const slash = noQuery.indexOf('/');
+  const authority = slash >= 0 ? noQuery.slice(0, slash) : noQuery;
+  const path = slash >= 0 ? noQuery.slice(slash + 1) : '';
+  if (!authority) return null;
+  const at = authority.lastIndexOf('@');
+  const userinfo = at >= 0 ? authority.slice(0, at) : '';
+  const hostport = at >= 0 ? authority.slice(at + 1) : authority;
+  if (!hostport) return null;
+  const colon = userinfo.indexOf(':');
+  const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+  const username = userinfo ? decode(colon >= 0 ? userinfo.slice(0, colon) : userinfo) : null;
+  const password = userinfo && colon >= 0 ? decode(userinfo.slice(colon + 1)) : null;
+  let host = hostport;
+  let port: number | null = null;
+  if (hostport.startsWith('[')) {
+    const end = hostport.indexOf(']');
+    if (end < 0) return null;
+    host = hostport.slice(1, end);
+    const tail = hostport.slice(end + 1);
+    if (tail.startsWith(':')) port = Number(tail.slice(1)) || null;
+  } else {
+    const idx = hostport.lastIndexOf(':');
+    if (idx > 0 && /^\d+$/.test(hostport.slice(idx + 1))) {
+      host = hostport.slice(0, idx);
+      port = Number(hostport.slice(idx + 1));
+    }
+  }
+  if (!host) return null;
+  host = host.split(',')[0];
+  const database = path ? decode(path.split('/')[0]) || null : null;
+  const ssl = scheme === 'rediss' || /sslmode=require|tls=true/i.test(value);
+  return { driver, host, port, username, password, database, ssl };
 }
 
 export function defaultPort(driver: string): string {

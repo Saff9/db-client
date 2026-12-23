@@ -8,8 +8,8 @@ import {
   FileSpreadsheet, FileCode2, Eye, Edit3, Save, AlertCircle, CheckCircle2,
   Clock, Rows3, FolderTree, Cable, Keyboard, ArrowUp, ArrowDown, Braces, ArrowUpDown
 } from 'lucide-react';
-import { api, defaultPort, driverColor, driverLabel, formToPayload } from './lib/api';
-import type { ConnectionForm, ConnectionProfile, HistoryEntry, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo } from './lib/types';
+import { api, defaultPort, driverColor, driverLabel, formToPayload, parseConnectionUrl } from './lib/api';
+import type { ConnectionForm, ConnectionProfile, HistoryEntry, ParsedConnectionUrl, QueryResult, SchemaInfo, SessionInfo, TableColumn, TableInfo } from './lib/types';
 import BrandMark from './components/BrandMark';
 import DriverIcon from './components/DriverIcon';
 
@@ -393,6 +393,36 @@ export default function App() {
       setEditingConn(emptyForm());
     }
     setShowConnModal(true);
+  };
+
+  const applyParsedUrl = (parsed: ParsedConnectionUrl, rawUrl: string) => {
+    setEditingConn(prev => {
+      if (!prev) return prev;
+      const next: ConnectionForm = {
+        ...prev,
+        driver: parsed.driver,
+        host: parsed.host || prev.host,
+        port: parsed.port != null ? String(parsed.port) : defaultPort(parsed.driver),
+        username: parsed.username ?? '',
+        password: parsed.password ?? '',
+        database: parsed.database ?? '',
+        filePath: parsed.driver === 'sqlite' ? (parsed.database || prev.filePath) : prev.filePath,
+        uri: rawUrl,
+        ssl: parsed.ssl,
+      };
+      if (!next.name.trim() && parsed.database) next.name = `${driverLabel(parsed.driver)} · ${parsed.database}`;
+      return next;
+    });
+    setTestResult({ ok: true, message: 'URL parsed. Review the fields, then test or save the connection.' });
+  };
+
+  const onPasteConnectionUrl = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = event.clipboardData.getData('text').trim();
+    const parsed = parseConnectionUrl(text);
+    if (parsed) {
+      event.preventDefault();
+      applyParsedUrl(parsed, text);
+    }
   };
 
   const saveConnection = async () => {
@@ -1146,9 +1176,20 @@ export default function App() {
               )}
 
               <div className="field">
-                <label>Connection URI (optional)</label>
-                <input className="input mono" placeholder={editingConn.driver === 'postgres' ? 'postgres://user:pass@host:5432/db' : editingConn.driver === 'mongodb' ? 'mongodb://host:27017' : 'Optional override URI'} value={editingConn.uri} onChange={e => setEditingConn({...editingConn, uri: e.target.value})} />
-                <div className="form-hint">When provided, the URI is used for the connection. It is stored encrypted locally. For MongoDB on shared/managed hosts, set the database name to avoid admin-permission schema errors.</div>
+                <label>Connection URL / URI <span className="faint">(paste to auto-fill)</span></label>
+                <input
+                  className="input mono"
+                  placeholder="Paste postgres://, mysql://, mongodb://, mongodb+srv://, redis:// or sqlite:// URL"
+                  value={editingConn.uri}
+                  onPaste={onPasteConnectionUrl}
+                  onChange={e => {
+                    const value = e.target.value;
+                    setEditingConn(prev => prev ? { ...prev, uri: value } : prev);
+                    const parsed = parseConnectionUrl(value);
+                    if (parsed) applyParsedUrl(parsed, value);
+                  }}
+                />
+                <div className="form-hint">Paste a full database URL and the form fills automatically. The URL is stored encrypted locally. For MongoDB on managed hosts, set the database name to avoid admin-permission schema errors.</div>
               </div>
 
               <div style={{display:'flex', gap:18, alignItems:'center', flexWrap:'wrap'}}>

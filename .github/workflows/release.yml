@@ -284,18 +284,39 @@ jobs:
           NDK_HOME: ${{ env.NDK_HOME }}
         run: npm --prefix ../../frontend exec -- tauri android init --ci --skip-targets-install
 
-      - name: Build signed debug APK
+      - name: Verify Android platform packages
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          PLATFORM=$(grep -oE 'compileSdk = [0-9]+' src-tauri/gen/android/app/build.gradle.kts | head -1 | awk '{print $3}')
+          echo "compileSdk=$PLATFORM SDK=$SDK"
+          has_platform() {
+            find "$SDK/platforms" -maxdepth 2 -type f -name android.jar -path "*android-$PLATFORM*" 2>/dev/null | grep -q .
+          }
+          if ! has_platform; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-$PLATFORM" \
+              || yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-$PLATFORM.0"
+          fi
+          has_platform || (echo "Android platform $PLATFORM is missing" && exit 1)
+          test -d "$NDK_HOME"
+
+      - name: Build debug APK (arm64 + x86_64)
         working-directory: apps/desktop/src-tauri
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           NDK_HOME: ${{ env.NDK_HOME }}
+          CI: 'true'
           VITE_QF_API_BASE: 'http://10.0.2.2:8787/api'
           QF_MOBILE_API_BASE: 'http://10.0.2.2:8787/api'
         run: |
-          npm --prefix ../../../frontend exec -- tauri android build --debug
+          npm --prefix ../../../frontend exec -- tauri android build --debug --apk -t aarch64 x86_64
           mkdir -p "$GITHUB_WORKSPACE/release-assets"
-          find gen/android -type f -name '*.apk' -exec cp {} "$GITHUB_WORKSPACE/release-assets/" \;
-          test -n "$(find "$GITHUB_WORKSPACE/release-assets" -name '*.apk' -print -quit)" || (echo "No APK produced" && exit 1)
+          APK=$(find gen/android/app/build/outputs/apk -type f -name '*universal*debug.apk' 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(find gen/android -type f -name '*.apk' 2>/dev/null | head -1); fi
+          test -n "$APK" || (echo "No APK produced" && exit 1)
+          cp "$APK" "$GITHUB_WORKSPACE/release-assets/QueryForge-android-universal-debug.apk"
+          ls -lh "$GITHUB_WORKSPACE/release-assets"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
