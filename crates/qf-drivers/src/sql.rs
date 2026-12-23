@@ -115,9 +115,14 @@ fn build_mysql_url(p: &ConnectionProfile, s: &ConnectionSecret, mariadb: bool) -
     url
 }
 
-fn build_sqlite_url(p: &ConnectionProfile) -> QfResult<String> {
-    if let Some(uri) = p.uri.as_ref() {
-        return Ok(uri.clone());
+fn build_sqlite_url(p: &ConnectionProfile, s: &ConnectionSecret) -> QfResult<String> {
+    if let Some(uri) = s.uri.as_ref().or(p.uri.as_ref()) {
+        let lower = uri.to_ascii_lowercase();
+        if lower.contains(":memory:") || lower.contains("mode=") {
+            return Ok(uri.clone());
+        }
+        let sep = if uri.contains('?') { '&' } else { '?' };
+        return Ok(format!("{uri}{sep}mode=rwc"));
     }
     let path = p
         .file_path
@@ -426,7 +431,7 @@ impl DatabaseDriver for SqlDriver {
                 Ok((Some(row.0), ()))
             }
             DriverKind::Sqlite => {
-                let url = build_sqlite_url(&profile)?;
+                let url = build_sqlite_url(&profile, &secret)?;
                 let pool = SqlitePoolOptions::new()
                     .max_connections(1)
                     .acquire_timeout(std::time::Duration::from_secs(5))
@@ -486,7 +491,7 @@ impl DatabaseDriver for SqlDriver {
                 SqlPool::MySql(p)
             }
             DriverKind::Sqlite => {
-                let url = build_sqlite_url(profile)?;
+                let url = build_sqlite_url(profile, secret)?;
                 let p = SqlitePoolOptions::new()
                     .max_connections(5)
                     .acquire_timeout(std::time::Duration::from_secs(10))
