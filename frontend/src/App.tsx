@@ -129,7 +129,7 @@ export default function App() {
   const [historySearch, setHistorySearch] = useState('');
   const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
   const [resultsView, setResultsView] = useState<'grid' | 'json'>('grid');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 860);
   const [rowLimit, setRowLimit] = useState(500);
 
   const activeConn = connections.find(c => c.id === activeConnId) || null;
@@ -322,30 +322,44 @@ export default function App() {
     }
   }, [tabs, activeTabId, activeConnId, ensureSession, updateTab, loadHistory, rowLimit, pushLog]);
 
-  const startSidebarDrag = (e: React.MouseEvent) => {
+  const attachDrag = (cursor: string, onMove: (ev: PointerEvent) => void, el: HTMLElement) => {
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      window.removeEventListener('blur', cleanup);
+      el.classList.remove('dragging');
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+    };
+    el.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = cursor;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
+    window.addEventListener('blur', cleanup);
+  };
+
+  const startSidebarDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = sidebarWidth;
-    const onMove = (ev: MouseEvent) => setSidebarWidth(Math.min(520, Math.max(220, startW + ev.clientX - startX)));
-    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
-    document.body.style.userSelect = 'none';
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    const maxW = Math.min(520, Math.max(220, (workspaceRef.current?.clientWidth || window.innerWidth) - 280));
+    attachDrag('col-resize', (ev) => {
+      setSidebarWidth(Math.min(maxW, Math.max(200, startW + ev.clientX - startX)));
+    }, e.currentTarget);
   };
 
-  const startSplitDrag = (e: React.MouseEvent) => {
+  const startSplitDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const el = contentSplitRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const onMove = (ev: MouseEvent) => {
+    const split = contentSplitRef.current;
+    if (!split) return;
+    const rect = split.getBoundingClientRect();
+    attachDrag('row-resize', (ev) => {
       const pct = ((ev.clientY - rect.top) / rect.height) * 100;
       setEditorRatio(Math.min(75, Math.max(20, pct)));
-    };
-    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
-    document.body.style.userSelect = 'none';
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    }, e.currentTarget);
   };
 
   const cycleTheme = () => {
@@ -631,7 +645,7 @@ export default function App() {
     items.push({ id: 'toggle-sidebar', label: 'Toggle Sidebar', meta: 'Ctrl/⌘+B', action: () => setSidebarOpen(v=>!v) });
     items.push({ id: 'show-output', label: 'Show Output Panel', meta: 'VS Code style', action: () => { setBottomPanel('output'); } });
     items.push({ id: 'show-results', label: 'Show Results Panel', meta: 'VS Code style', action: () => { setBottomPanel('results'); } });
-    items.push({ id: 'reset-layout', label: 'Reset Panel Layout', meta: 'Layout', action: () => { setSidebarWidth(280); setEditorRatio(42); } });
+    items.push({ id: 'reset-layout', label: 'Reset Panel Layout', meta: 'Layout', action: () => { setSidebarWidth(280); setEditorRatio(42); setSidebarOpen(true); } });
     for (const c of connections) {
       items.push({ id: `conn-${c.id}`, label: `Connect: ${c.name}`, meta: driverLabel(c.driver), action: () => selectConnection(c.id) });
     }
