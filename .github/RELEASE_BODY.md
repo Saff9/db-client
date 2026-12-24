@@ -7,6 +7,7 @@ Downloadable builds of QueryForge for Windows, macOS, Linux, and Android.
 - **Paste-and-parse database URLs**: paste a `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `mongodb://`, `mongodb+srv://`, `redis://`, `rediss://`, or `sqlite://` URL into the connection form to auto-detect the driver and fill host, port, username, password, and database. The full URL is stored encrypted and used for the connection.
 - **Correct official brand icons**: replaced incorrect icons with official SVG brand marks (green MongoDB leaf, MySQL dolphin, MariaDB, PostgreSQL elephant, SQLite, Redis).
 - **Polished home screen**: scroll-safe, responsive welcome layout with clean feature cards and no clipping on small screens or mobile.
+- **Driver fixes**: SQLite pasted URIs now create missing files, SSL/TLS flags are detected from pasted URLs, and MySQL 8.4 `information_schema` schema/table/column discovery works correctly.
 - **Android APK build**: CI builds a sideloadable debug-signed APK with a universal arm64 + x86_64 bundle, attached to this release with checksums.
 - **VS Code-style workspace controls**: draggable sidebar and editor/results splitters with saved layout, a Results/Output panel switcher, and a query Output log (success/error/timestamped) with command-palette actions to show panels or reset layout.
 - **Tab management improvements**: move the active tab left/right from the command palette.

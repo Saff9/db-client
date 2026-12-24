@@ -296,6 +296,13 @@ fn json_from_mysql(row: &MySqlRow, i: usize, type_name: &str) -> Value {
         return Value::Bool(v);
     }
     if let Ok(Some(v)) = row.try_get::<Option<Vec<u8>>, _>(i) {
+        // MySQL marks information_schema string columns as BINARY (VARBINARY);
+        // decode printable UTF-8 text instead of showing a byte-count placeholder.
+        if let Ok(text) = std::str::from_utf8(&v) {
+            if !text.contains('\0') {
+                return Value::String(text.to_string());
+            }
+        }
         return Value::String(format!("[{} bytes]", v.len()));
     }
     Value::Null
@@ -729,7 +736,7 @@ impl DatabaseDriver for SqlDriver {
             }
             SqlPool::MySql(pool) => {
                 let rows = sqlx::query(
-                    "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name",
+                    "SELECT CAST(schema_name AS CHAR) AS schema_name FROM information_schema.schemata ORDER BY schema_name",
                 )
                 .fetch_all(&pool)
                 .await
@@ -777,7 +784,7 @@ impl DatabaseDriver for SqlDriver {
             SqlPool::MySql(pool) => {
                 let schema = schema.unwrap_or("mysql");
                 let rows = sqlx::query(
-                    "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema = ? ORDER BY table_type, table_name"
+                    "SELECT CAST(table_schema AS CHAR) AS table_schema, CAST(table_name AS CHAR) AS table_name, CAST(table_type AS CHAR) AS table_type FROM information_schema.tables WHERE table_schema = ? ORDER BY table_type, table_name"
                 ).bind(schema).fetch_all(&pool).await.map_err(|e| QfError::Database(e.to_string()))?;
                 Ok(rows
                     .iter()
@@ -850,7 +857,7 @@ impl DatabaseDriver for SqlDriver {
             SqlPool::MySql(pool) => {
                 let schema = schema.unwrap_or("mysql");
                 let rows = sqlx::query(r#"
-                    SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, ORDINAL_POSITION, COLUMN_KEY
+                    SELECT CAST(COLUMN_NAME AS CHAR) AS COLUMN_NAME, CAST(COLUMN_TYPE AS CHAR) AS COLUMN_TYPE, CAST(IS_NULLABLE AS CHAR) AS IS_NULLABLE, CAST(COLUMN_DEFAULT AS CHAR) AS COLUMN_DEFAULT, ORDINAL_POSITION, CAST(COLUMN_KEY AS CHAR) AS COLUMN_KEY
                     FROM information_schema.columns
                     WHERE TABLE_SCHEMA=? AND TABLE_NAME=?
                     ORDER BY ORDINAL_POSITION
