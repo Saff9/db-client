@@ -1,0 +1,7 @@
+{
+  "name": "queryforge-desktop-tauri",
+  "private": true,
+  "scripts": {
+    "tauri": "npm --prefix ../../../frontend exec -- tauri"
+  }
+}
