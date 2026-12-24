@@ -312,11 +312,7 @@ jobs:
         run: |
           set -o pipefail
           npm --prefix ../../../frontend exec -- tauri android build --debug --apk -t aarch64 x86_64 2>&1 | tee /tmp/qf-android-build.log || {
-            python3 - <<'PY'
-            lines = open('/tmp/qf-android-build.log', 'rb').read().decode('utf-8', 'replace').splitlines()[-60:]
-            msg = '%0A'.join(l.replace('%', '%25').replace('\r', '') for l in lines)
-            print(f'::error::Android build failed. Tail of build log:%0A{msg}')
-            PY
+            python3 -c 'lines=open("/tmp/qf-android-build.log","rb").read().decode("utf-8","replace").splitlines()[-60:]; print("::error::Android build failed. Tail of build log:%0A" + "%0A".join(l.replace("%","%25").replace("\r","") for l in lines))'
             exit 1
           }
           mkdir -p "$GITHUB_WORKSPACE/release-assets"
