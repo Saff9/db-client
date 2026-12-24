@@ -276,6 +276,36 @@ jobs:
       - name: Install frontend dependencies
         run: npm --prefix frontend ci
 
+      - name: Configure Gradle Maven mirror and cache
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/qf-maven-mirror.gradle" <<'EOF'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def configureRepos = { repos, boolean pluginPortal = false ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+                          repo.url = mirror
+                      }
+                  }
+              }
+              repos.maven { url = mirror }
+              if (pluginPortal) { repos.gradlePluginPortal() }
+          }
+          gradle.settingsEvaluated { settings ->
+              configureRepos(settings.pluginManagement.repositories, true)
+              configureRepos(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+              configureRepos(project.buildscript.repositories)
+              try { configureRepos(project.repositories) } catch (ignored) {}
+          }
+          EOF
+
       - name: Initialize Android project
         working-directory: apps/desktop
         env:
@@ -283,6 +313,14 @@ jobs:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           NDK_HOME: ${{ env.NDK_HOME }}
         run: npm --prefix ../../frontend exec -- tauri android init --ci --skip-targets-install
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       - name: Verify Android platform packages
         working-directory: apps/desktop
