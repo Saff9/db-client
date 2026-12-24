@@ -1,193 +1,143 @@
 # QueryForge
 
-**QueryForge** is a fast, secure, cross-platform database client built with a Rust core and a modern React UI. It supports **PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis** from a single workspace.
+[![CI](https://github.com/Saff9/db-client/actions/workflows/ci.yml/badge.svg)](https://github.com/Saff9/db-client/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Saff9/db-client?display_name=tag&sort=semver)](https://github.com/Saff9/db-client/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-5b6ef5)](https://github.com/Saff9/db-client/releases/latest)
 
-> Status: MVP foundation (working core + real connections + production-minded architecture). Built for local-first use, with a web preview mode and a Tauri desktop shell.
+A fast, local-first database client for **PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis**. One workspace, real async Rust drivers, encrypted credentials, and a VS Code-inspired interface.
 
-## Install (Desktop)
+QueryForge ships as a **Tauri desktop application** with an embedded Rust backend, or as a **single-port self-hosted web server**.
 
-Download the latest ready-to-install desktop build from the GitHub Releases page:
+## Screenshots
 
-**https://github.com/Saff9/db-client/releases/latest**
+<p align="center">
+  <img src="docs/screenshot-01.png" alt="QueryForge desktop workspace" width="100%" />
+</p>
 
-Pick the file for your OS:
+<p align="center">
+  <img src="docs/screenshot-02.png" alt="QueryForge explorer, editor, and results" width="100%" />
+</p>
 
-- **Windows:** `.msi` or `.exe`
-- **macOS:** `.dmg` or `.app.tar.gz`
-- **Linux:** `.deb`, `.rpm`, or `.AppImage`
-- **Android:** `.apk` (debug-signed for sideloading; connects to a self-hosted server). See [docs/ANDROID.md](docs/ANDROID.md).
+## Features
 
-Release assets are unsigned until signing secrets are configured. New tags are
-signed automatically once the certificates are added in GitHub Actions secrets;
-see [docs/SIGNING.md](docs/SIGNING.md) for the exact setup. Check release notes
-and `SHA256SUMS.txt` before installing.
+- **Real database connections** — no mocks or placeholders; native async Rust drivers for all six supported engines
+- **Paste-and-parse connection URLs** — paste `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://`, `mongodb://`, `mongodb+srv://`, `redis://`, or `rediss://` to auto-detect the driver and populate the form, including SSL/TLS flags
+- **VS Code-style workspace** — draggable, persistent sidebar and editor/results splitters, collapsible sidebar, Results/Output panel switcher, and timestamped query output log
+- **Monaco SQL / JSON editor** — syntax-aware editing, configurable font size, word wrap, minimap, and 7 polished themes (including Vercel and Linear dark)
+- **Schema explorer** — browse schemas/databases, tables/collections, preview rows, and inspect column structure
+- **Query workflow** — tabbed editor, result grid and JSON view, sorting/filtering, query history, and CSV / JSON / SQL export plus CSV / JSON import for SQL databases
+- **Encrypted credentials** — passwords and connection URIs encrypted at rest with AES-256-GCM; secrets never returned to the frontend or written to logs
+- **Command palette and shortcuts** — `Ctrl/Cmd+K` palette, `Ctrl/Cmd+Enter` run, `Ctrl/Cmd+B` toggle sidebar, `Ctrl/Cmd+Shift+L` cycle themes
 
-## Web / Self-host
+## Supported databases
 
-QueryForge can also run as a **self-hosted web app**. The Rust server serves both the API and the built frontend on one port.
+| Database | Connect | Query | Schema browse | Table preview | Driver |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| PostgreSQL | ✅ | SQL | ✅ | ✅ | `sqlx` + rustls |
+| MySQL | ✅ | SQL | ✅ | ✅ | `sqlx` + rustls |
+| MariaDB | ✅ | SQL | ✅ | ✅ | `sqlx` (MySQL protocol) |
+| SQLite | ✅ | SQL | ✅ | ✅ | `sqlx` (file / `:memory:`) |
+| MongoDB | ✅ | JSON commands | ✅ databases / collections | ✅ find / aggregate | `mongodb` |
+| Redis | ✅ | Redis commands | ✅ key scan | ✅ key preview | `redis` |
 
-### Easiest (local)
+## Install
+
+Download the latest release for your platform from **[GitHub Releases](https://github.com/Saff9/db-client/releases/latest)**.
+
+| Platform | Recommended | Alternative |
+| :--- | :--- | :--- |
+| Windows | `.msi` installer | `.exe` NSIS installer |
+| macOS | `.dmg` | `.app.tar.gz` |
+| Linux | `.deb` (Debian/Ubuntu) | `.AppImage`, `.rpm` |
+| Android | `.apk` (debug-signed, sideload) | Build from source with your own key |
+
+Verify downloads with the `SHA256SUMS.txt` asset attached to each release. Desktop builds are currently unsigned; see [docs/SIGNING.md](docs/SIGNING.md) for code-signing setup. The Android APK connects to a self-hosted `qf-server` and does not embed the desktop sidecar — see [docs/ANDROID.md](docs/ANDROID.md).
+
+## Web / Self-hosting
+
+The Rust server serves both the API and the built frontend on a single port.
+
+**Local:**
+
 ```bash
 cargo run -p qf-server
-# open http://127.0.0.1:8787
+# http://127.0.0.1:8787
 ```
 
-### Docker (recommended for self-hosting)
+**Docker:**
+
 ```bash
 docker build -t queryforge .
 docker run --rm -p 8787:8787 -v queryforge-data:/root/.local/share/queryforge queryforge
-# open http://localhost:8787
+# http://localhost:8787
 ```
 
-Or with Docker Compose:
+**Docker Compose:**
+
 ```bash
 docker compose up --build
-# open http://localhost:8787
+# http://localhost:8787
 ```
 
-### Where to host (web)
-- **Local machine / LAN**: easiest and safest for database tools.
-- **VPS** (Hetzner/DigitalOcean/etc.) with Docker + reverse proxy (Caddy/Nginx) + HTTPS.
-- **PaaS** that supports Docker (Fly.io, Railway, Render, etc.).
+Suitable hosting targets include a local machine, a private LAN, a VPS behind Caddy/Nginx with HTTPS, or any Docker-capable PaaS.
 
-**Security note (important):** QueryForge is a database client. Do **not** expose it publicly without protection. If you host it on the web, put it behind HTTPS and authentication (VPN, Tailscale, SSO/reverse-proxy auth, or IP allowlist). Credentials are encrypted at rest locally, but the app itself should be treated as privileged admin access.
-
-## Highlights
-
-- **Real database connections** (no mock data) via async Rust drivers
-- **Paste-and-parse connection URLs** (`postgres://`, `mysql://`, `mariadb://`, `sqlite://`, `mongodb://`, `mongodb+srv://`, `redis://`, `rediss://`) to auto-fill the connection form
-- **Dark-first premium UI** inspired by Linear / VS Code / TablePlus, with 7 themes, official database brand icons, draggable/resizable workspace panels (sidebar + editor/results), output panel, and tab actions
-- **Secure credential storage**: passwords/URIs encrypted at rest locally (AES-256-GCM master key in app data dir)
-- **SQL + NoSQL editor**: Monaco-based editor, query execution, results grid, history
-- **Schema explorer**: browse schemas/databases, tables/collections, preview data, inspect structure
-- **Data tools**: export results to CSV/JSON/SQL, import CSV/JSON into SQL tables (MVP)
-- **Modular driver architecture**: add new databases by implementing the `DatabaseDriver` trait
-- **Cross-platform desktop setup**: Tauri v2 shell (macOS/Windows/Linux packaging config)
-
-## Supported databases (MVP)
-
-| Database   | Connect | Query | Schema browse | Table preview | Notes |
-|------------|---------|-------|---------------|---------------|-------|
-| PostgreSQL | ✅ | ✅ SQL | ✅ | ✅ | sqlx + rustls |
-| MySQL      | ✅ | ✅ SQL | ✅ | ✅ | sqlx + rustls |
-| MariaDB    | ✅ | ✅ SQL | ✅ | ✅ | mysql protocol via sqlx |
-| SQLite     | ✅ | ✅ SQL | ✅ | ✅ | local file / :memory: |
-| MongoDB    | ✅ | ✅ JSON commands | ✅ dbs/collections | ✅ sample/find | JSON query format |
-| Redis      | ✅ | ✅ commands | ✅ key scan | ✅ key preview | command-style queries |
-
-## Architecture
-
-```
-queryforge/
-  crates/
-    qf-core/        # shared models, errors, crypto, sessions
-    qf-drivers/     # driver trait + postgres/mysql/sqlite/mongo/redis implementations
-  apps/
-    server/         # Axum API server (local backend, serves frontend in prod)
-    desktop/        # Tauri v2 desktop shell
-  frontend/         # React + Vite + Monaco UI
-  docs/             # architecture & security notes
-```
-
-### Security model
-
-- The **Rust backend** owns all database connections and credentials. The frontend never receives stored passwords.
-- Connection secrets are **encrypted at rest** using AES-256-GCM with a local master key stored in the app data directory (`~/.local/share/queryforge/.master.key` on Linux) with restrictive permissions.
-- The API binds to `0.0.0.0` in server mode for the web preview; for desktop/local use prefer `127.0.0.1` (configurable via `PORT`/deployment). 
-- SQL table preview uses conservative identifier validation and filter sanitization; query execution is explicit user-driven (like any DB client).
-- No plaintext passwords in logs (connection URL errors are redacted).
-
-### Performance choices
-
-- Rust + Tokio async runtime for low-overhead concurrency
-- Connection pooling via `sqlx` (SQL drivers)
-- Lightweight React UI (no heavy state framework), virtual-friendly table rendering structure
-- Pagination/limits on query and preview results (`LIMIT`/caps) to protect memory
-- Minimal dependencies; no Electron
+> **Security:** QueryForge is a privileged database client. Do **not** expose it publicly without protection. For remote access, place it behind HTTPS and authentication (VPN, Tailscale, SSO/reverse-proxy auth, or an IP allowlist). Credentials are encrypted at rest locally, but the running application itself grants database access.
 
 ## Quick start (development)
 
-### Prerequisites
-- Rust (stable) + Cargo
-- Node.js 18+ and pnpm (or npm)
-- A running database to connect to (or a local SQLite file)
-
-### 1) Run the backend
+**Prerequisites:** stable Rust + Cargo, Node.js 18+, npm, and a database to connect to (or a local SQLite file).
 
 ```bash
-cd /path/to/queryforge
-cargo run -p qf-server
-```
-
-The API server starts on `http://127.0.0.1:8787` (default).
-
-### 2) Run the frontend
-
-```bash
-cd frontend
-pnpm install
-pnpm dev
-```
-
-Open `http://localhost:5173`. Vite proxies `/api` to the Rust server.
-
-### 3) Build production frontend
-
-```bash
-cd frontend
-pnpm install
-pnpm build
-```
-
-Then run `qf-server` and set `QF_STATIC_DIR` if needed; it serves `frontend/dist` by default.
-
-## Desktop (Tauri) - setup
-
-The Tauri shell is scaffolded in `apps/desktop/src-tauri`. Packaged builds bundle
-`qf-server` as a sidecar, so the installed app does not need a separately running
-backend.
-
-```bash
-# install deps once (includes the prebuilt Tauri CLI)
+# 1. Install frontend dependencies
 cd frontend && npm install && cd ..
 
-# build the embedded server sidecar (run after Rust changes)
+# 2. Start the API server (http://127.0.0.1:8787)
+cargo run -p qf-server
+
+# 3. In a second terminal, start the Vite dev server
+cd frontend && npm run dev
+# http://localhost:5173 — /api is proxied to the Rust server
+```
+
+To produce a production frontend build:
+
+```bash
+npm --prefix frontend run build
+# served by qf-server from frontend/dist by default
+```
+
+### Desktop (Tauri)
+
+Packaged desktop builds bundle `qf-server` as a managed sidecar, so no separate backend process is required.
+
+```bash
+# Rebuild the embedded server sidecar after Rust changes
 node scripts/build-sidecar.mjs
 
-# dev (runs frontend dev server)
+# Run from apps/desktop/src-tauri
 cd apps/desktop/src-tauri
 npm --prefix ../../../frontend exec -- tauri dev
-
-# build
 npm --prefix ../../../frontend exec -- tauri build
 ```
 
-`apps/desktop/src-tauri` is an independent Cargo workspace, so Cargo commands run
-from that directory no longer conflict with the root workspace. You can still use
-`cargo tauri dev/build` if you prefer installing `tauri-cli` with Cargo.
+`apps/desktop/src-tauri` is an independent Cargo workspace to avoid conflicts with the root workspace. Packaging requires platform toolchains (Xcode on macOS, WebView2/MSVC on Windows, `webkit2gtk` on Linux).
 
-Path note: Tauri runs the `beforeDevCommand`/`beforeBuildCommand` hooks from
-`apps/desktop`, so they use `../../frontend`. `frontendDist` is resolved from
-`src-tauri`, so it uses `../../../frontend/dist`. The outer `tauri` command above
-is launched from `src-tauri`, hence its `../../../frontend` npm prefix.
+## Usage notes
 
-> Note: Packaging requires platform toolchains (Xcode on macOS, WebView2/MSVC on Windows, webkit2gtk on Linux). In CI, build per-platform.
+**Paste a connection URL** into the New Connection form to auto-fill driver, host, port, credentials, and database. SSL is detected from `rediss://`, `sslmode=require`, or `tls=true`.
 
-## MongoDB query format (MVP)
-
-MongoDB queries use JSON commands in the editor:
+**MongoDB** queries use JSON commands in the editor:
 
 ```json
-{ "db": "mydb", "collection": "users", "op": "find", "filter": {"active": true}, "limit": 50 }
+{ "db": "mydb", "collection": "users", "op": "find", "filter": { "active": true }, "limit": 50 }
 ```
 
-Supported ops: `find`, `aggregate`, `insertOne`, `updateMany`, `deleteMany`. Also supports `show dbs` and `show collections <db>`.
+Supported ops: `find`, `aggregate`, `insertOne`, `updateMany`, `deleteMany`, plus `show dbs` and `show collections <db>`.
 
-## Redis query format
+**Redis** accepts native commands directly:
 
-Use Redis commands directly, e.g.:
-
-```
+```text
 PING
 SET mykey "hello"
 GET mykey
@@ -196,46 +146,51 @@ HGETALL myhash
 
 ## Configuration
 
-- `PORT` - server port (default `8787`)
-- `QUERYFORGE_DATA_DIR` - override local data directory (connections, encrypted key, history)
-- `QF_STATIC_DIR` - override static frontend directory for the server
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `PORT` | HTTP server port | `8787` |
+| `QUERYFORGE_DATA_DIR` | Data directory for connections, encrypted master key, and history | OS app data dir |
+| `QF_STATIC_DIR` | Static frontend directory served by `qf-server` | `frontend/dist` |
+
+For mobile/self-hosted builds, the API base URL can be overridden in **Settings → API address** (stored locally as `qf.api.base`) or at build time with `VITE_QF_API_BASE`.
+
+## Architecture
+
+```text
+queryforge/
+  crates/
+    qf-core/        # shared models, errors, AES-256-GCM crypto, sessions
+    qf-drivers/     # DatabaseDriver trait + six real driver implementations
+  apps/
+    server/         # Axum API server; serves the built frontend in production
+    desktop/        # Tauri v2 desktop/mobile shell and sidecar lifecycle
+  frontend/         # React + Vite + TypeScript + Monaco UI
+  docs/             # architecture, security, signing, Android, and roadmap notes
+```
+
+- **Security model:** the Rust backend owns all connections and credentials; the frontend never receives stored passwords or URIs. A local master key with restrictive file permissions encrypts saved secrets, and URL errors are redacted before logging.
+- **Performance:** Tokio async runtime, `sqlx` connection pooling, query/preview row limits, lazy-loaded Monaco editor, and a trimmed release profile. No Electron.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Security](docs/SECURITY.md)
+- [Android / APK](docs/ANDROID.md)
+- [Signing](docs/SIGNING.md)
+- [Maintainability](docs/MAINTAINABILITY.md)
+- [Roadmap](docs/ROADMAP.md)
 
 ## Testing
 
 ```bash
-# Rust tests
-cargo test
-
-# Frontend typecheck/build
-cd frontend && pnpm build
+cargo test --workspace
+npm --prefix frontend run build
 ```
 
-## Roadmap / upcoming work
+## Contributing
 
-The full plan is documented in [`docs/ROADMAP.md`](docs/ROADMAP.md). It tracks implemented MVP features, partially implemented areas, and upcoming releases.
-
-Highlights:
-
-- Full SSH tunneling and TLS certificate management
-- Query cancellation, streaming results, and virtualized grids
-- Live schema-aware autocomplete and SQL formatting
-- Visual table/document/key editors with safe commits
-- OS keychain integration and stronger audit controls
-- Encrypted workspaces, team sharing, and role-based access
-- More database drivers, plus signed cross-platform installers once certificates are configured
+Issues and pull requests are welcome. Please keep changes focused, run the checks above before opening a PR, and do not commit credentials or secrets.
 
 ## License
 
-MIT (see LICENSE).
-
-## Verified in this environment
-
-- Rust `qf-core` tests: passing
-- Rust workspace/server check: passing
-- React + Vite production build: passing
-- SQLite real-driver integration test: passing
-- End-to-end HTTP smoke script: `scripts/smoke-test.sh`
-
-## Project status note
-
-This repository is a serious, working MVP foundation with real DB drivers, encrypted secret storage, a production API server, a polished UI, tests, docs, and packaging setup. It is not yet a final commercial release; features explicitly listed as roadmap (SSH tunnels end-to-end, live-schema-aware autocomplete, virtualized streaming grids, keychain master key) are intentionally documented as next steps rather than faked. Signing and notarization automation is wired into the release workflow and activates when the certificates in [`docs/SIGNING.md`](docs/SIGNING.md) are provided.
+[MIT](LICENSE) — see the [LICENSE](LICENSE) file for details.
