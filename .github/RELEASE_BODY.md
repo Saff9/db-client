@@ -2,6 +2,11 @@
 
 Downloadable builds of QueryForge for Windows, macOS, Linux, and Android.
 
+## What's new in v2.0.1
+
+- **Fixed VS Code-style workspace layout**: the sidebar, sidebar resize splitter, and main editor/results area now align correctly side by side (previously the main workspace wrapped into the sidebar column, leaving the app stuck on the left). Both splitters are draggable with pointer capture-safe handling, saved widths/ratios, hover grip indicators, and proper collapse behavior.
+- **Responsive sidebar defaults**: on narrow windows the sidebar starts collapsed as an overlay drawer instead of covering the workspace on launch.
+
 ## What's new in v2.0.0
 
 - **Paste-and-parse database URLs**: paste a `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `mongodb://`, `mongodb+srv://`, `redis://`, `rediss://`, or `sqlite://` URL into the connection form to auto-detect the driver and fill host, port, username, password, and database. The full URL is stored encrypted and used for the connection.

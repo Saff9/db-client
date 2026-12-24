@@ -245,12 +245,16 @@ code, pre, .mono { font-family: var(--mono); }
 .topbar-right { display: flex; align-items: center; gap: 6px; }
 
 .workspace {
-  display: grid;
-  grid-template-columns: var(--sidebar-width) 1fr;
+  display: flex;
+  align-items: stretch;
+  position: relative;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 .sidebar {
+  width: var(--sidebar-width);
+  flex: 0 0 var(--sidebar-width);
   background: var(--bg-elev);
   border-right: 1px solid var(--border);
   display: flex;
@@ -280,6 +284,7 @@ code, pre, .mono { font-family: var(--mono); }
 .main {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   background: var(--bg);
@@ -478,8 +483,12 @@ code, pre, .mono { font-family: var(--mono); }
   background: var(--border);
   cursor: row-resize;
   position: relative;
+  height: 6px;
+  flex: 0 0 6px;
+  touch-action: none;
+  transition: background var(--transition);
 }
-.splitter:hover { background: var(--accent); }
+.splitter:hover, .splitter.dragging { background: var(--accent); }
 .editor-wrap { flex: 1; min-height: 0; overflow: hidden; }
 
 /* Results table */
@@ -779,24 +788,24 @@ code, pre, .mono { font-family: var(--mono); }
 
 /* Responsive / layout */
 .mobile-only { display: none !important; }
-.workspace.sidebar-collapsed { grid-template-columns: 1fr; }
-.workspace.sidebar-collapsed .sidebar { display: none; }
+.workspace.sidebar-collapsed .sidebar,
+.workspace.sidebar-collapsed .sidebar-splitter { display: none; }
 
 .topbar { min-width: 0; }
 .app { min-width: 0; }
 
 @media (max-width: 1100px) {
-  .workspace { grid-template-columns: 260px 1fr; }
   .brand { min-width: 0; }
 }
 @media (max-width: 860px) {
   .mobile-only { display: inline-flex !important; }
   .hide-mobile { display: none !important; }
-  .workspace { grid-template-columns: 1fr; }
+  .sidebar-splitter { display: none; }
   .sidebar {
-    position: fixed;
-    top: 48px; left: 0; bottom: 26px;
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
     width: min(320px, calc(100vw - 24px));
+    flex: none;
     z-index: 40;
     box-shadow: var(--shadow);
     border-right: 1px solid var(--border);
@@ -869,7 +878,7 @@ code, pre, .mono { font-family: var(--mono); }
 @media (max-width: 860px) {
   .sidebar-overlay {
     display: block;
-    position: fixed; inset: 48px 0 26px 0;
+    position: absolute; inset: 0;
     background: rgba(0,0,0,0.35);
     z-index: 35;
   }
@@ -904,8 +913,30 @@ code, pre, .mono { font-family: var(--mono); }
 .settings-row .value { color: var(--text); text-align: right; word-break: break-word; }
 
 /* VS Code-style panel dragging + output */
-.sidebar-splitter { width: 4px; cursor: col-resize; background: var(--border-subtle); flex-shrink: 0; z-index: 2; }
-.sidebar-splitter:hover { background: var(--accent); }
+.sidebar-splitter {
+  width: 6px;
+  flex: 0 0 6px;
+  align-self: stretch;
+  cursor: col-resize;
+  background: var(--border-subtle);
+  z-index: 2;
+  touch-action: none;
+  transition: background var(--transition);
+}
+.sidebar-splitter:hover, .sidebar-splitter.dragging { background: var(--accent); }
+.sidebar-splitter::after, .splitter::after {
+  content: '';
+  position: absolute;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition), background var(--transition);
+}
+.sidebar-splitter::after { top: 50%; left: 1px; width: 4px; height: 36px; transform: translateY(-50%); }
+.splitter::after { left: 50%; top: 1px; height: 4px; width: 36px; transform: translateX(-50%); }
+.sidebar-splitter:hover::after, .sidebar-splitter.dragging::after,
+.splitter:hover::after, .splitter.dragging::after { opacity: 1; background: var(--accent); }
 .output-panel { padding: 0 12px 12px; }
 .output-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); margin-bottom: 8px; }
 .output-line { display: flex; gap: 12px; padding: 6px 8px; border-radius: 5px; font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: pre-wrap; }
