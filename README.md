@@ -1,13 +1,24 @@
-# QueryForge
+<p align="center">
+  <img src="frontend/public/icon-512.png" alt="QueryForge logo" width="96" />
+</p>
 
-[![CI](https://github.com/Saff9/db-client/actions/workflows/ci.yml/badge.svg)](https://github.com/Saff9/db-client/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Saff9/db-client?display_name=tag&sort=semver)](https://github.com/Saff9/db-client/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-5b6ef5)](https://github.com/Saff9/db-client/releases/latest)
+<h1 align="center">QueryForge</h1>
 
-A fast, local-first database client for **PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis**. One workspace, real async Rust drivers, encrypted credentials, and a VS Code-inspired interface.
+<p align="center">
+  <a href="https://github.com/Saff9/db-client/actions/workflows/ci.yml"><img src="https://github.com/Saff9/db-client/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/Saff9/db-client/releases/latest"><img src="https://img.shields.io/github/v/release/Saff9/db-client?display_name=tag&sort=semver" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  <a href="https://github.com/Saff9/db-client/releases/latest"><img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-5b6ef5" alt="Platforms" /></a>
+</p>
 
-QueryForge ships as a **Tauri desktop application** with an embedded Rust backend, or as a **single-port self-hosted web server**.
+<p align="center">
+  A fast, local-first database client for <strong>PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Redis</strong>.<br />
+  One workspace, real async Rust drivers, encrypted credentials, and a VS Code-inspired interface.
+</p>
+
+<p align="center">
+  Ships as a <strong>Tauri desktop application</strong> with an embedded Rust backend, or as a <strong>single-port self-hosted web server</strong>.
+</p>
 
 ## Screenshots
 
